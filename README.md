@@ -86,6 +86,7 @@ The flight model is [`site/js/flight.js`](site/js/flight.js). It runs in a worke
 - It needs WebGL2 with float render targets. Without them the page shows a still picture.
 - It was tested in Chrome and Firefox ESR on Windows. It was not tested on a real phone, in Safari or with a screen reader.
 - If your system asks for reduced motion, each scene is a still until you press play.
+- Following a drone needs a mouse or a finger. The keyboard can do the rest.
 
 ## Credits
 

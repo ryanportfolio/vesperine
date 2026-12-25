@@ -94,7 +94,7 @@ function words(dt) {
   for (const s of scenes) {
     if (!s.pin) continue; const [a, b] = SHOW[s.id], open = s.id === 'hero' && (!E || dead) ? false : dumb ? s.want : f >= a && f <= b && !E.dark && (s.id !== 'landing' || alone < 1.4) && (s.id !== 'hero' || !opening()), to = open ? 1 : 0, here = !dumb && (open || s.in > 0); if (here !== s.here) { s.here = here; update(scrolled); }
     if (to === s.in) continue;
-    const wasIn = s.in; s.in = to ? Math.min(1, s.in + dt / 0.4) : Math.max(0, s.in - dt / 0.26); if (!wasIn && s.in > 0) nextRead = nextSlow = 0; s.pin.style.setProperty('--in', smooth(s.in).toFixed(3)); if (!s.in && !dumb && s.pin.contains(document.activeElement)) quietly(pauseBtn); /* the button goes: the keyboard stays in view */ s.pin.classList.toggle('out', s.in === 0); moved = true;
+    const wasIn = s.in; s.in = to ? Math.min(1, s.in + dt / 0.4) : Math.max(0, s.in - dt / 0.26); if (!wasIn && s.in > 0) nextRead = nextSlow = 0; s.pin.style.setProperty('--in', smooth(s.in).toFixed(3)); if (!s.in && !dumb && s.pin.contains(document.activeElement)) { if (document.activeElement.matches(':focus-visible')) quietly(pauseBtn); else document.activeElement.blur(); } /* the button goes: the keyboard stays in view, and after a click Space still plays and does not press Pause */ s.pin.classList.toggle('out', s.in === 0); moved = true;
   }
   if (!dumb) for (const [id, from] of LAST) if (f >= from) { mark(id); break; }
   if (moved) shade();
