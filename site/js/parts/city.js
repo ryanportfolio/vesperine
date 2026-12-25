@@ -27,7 +27,13 @@ export function buildCity({ seed = 11, bank = true } = {}) {
     B[b + 24] = m.seed * 255; B[b + 25] = m.style; B[b + 26] = clamp(m.glow) * 255; B[b + 27] = clamp(lamp) * 255; B[b + 28] = m.alb * 255; B[b + 29] = m.tone * 255; B[b + 30] = (m.fh - 2.5) / 2.5 * 255; B[b + 31] = (m.bw - 1) / 7 * 255;
     return nv++;
   };
-  const tri = (a, b, c) => { if (ni + 3 > ix.length) { const n = new Uint32Array(ix.length * 2); n.set(ix); ix = n; } ix[ni++] = a; ix[ni++] = b; ix[ni++] = c; };
+  const tri = (a, b, c) => {
+    if (ni + 3 > ix.length) { const n = new Uint32Array(ix.length * 2); n.set(ix); ix = n; }
+    const ao = a * 8, bo = b * 8, co = c * 8, ab = a * 32;
+    const ux = F[bo] - F[ao], uy = F[bo + 1] - F[ao + 1], uz = F[bo + 2] - F[ao + 2], vx = F[co] - F[ao], vy = F[co + 1] - F[ao + 1], vz = F[co + 2] - F[ao + 2];
+    if ((uy * vz - uz * vy) * I8[ab + 12] + (uz * vx - ux * vz) * I8[ab + 13] + (ux * vy - uy * vx) * I8[ab + 14] < 0) { const t = b; b = c; c = t; }
+    ix[ni++] = a; ix[ni++] = b; ix[ni++] = c;
+  };
   const line = (a, b, r) => lines.push(a[0], a[1], a[2], b[0], b[1], b[2], r);
   // light: position, width, height, yaw (99 = faces the camera), colour, blink (0 steady, >0 phase, <0 moves along x with that speed)
   const light = (x, y, z, w, h, yaw, c, k, blink = 0) => lights.push(x, y, z, w, h, yaw, c[0] * k, c[1] * k, c[2] * k, blink);
@@ -217,7 +223,7 @@ export function buildCity({ seed = 11, bank = true } = {}) {
   { // suspension bridge: leaves the city behind the gasholder and runs out of the picture on the left
     const A = [-430, -992], D = [-2350, -812], len = Math.hypot(D[0] - A[0], D[1] - A[1]), dx = (D[0] - A[0]) / len, dz = (D[1] - A[1]) / len, nx = -dz, nzz = dx, P = (s, o, y) => [A[0] + dx * s + nx * o, y, A[1] + dz * s + nzz * o], yaw = Math.atan2(-dz, dx);
     const T1 = 268, T2 = 868, E1 = 60, E2 = 1076, top = 119, dk = (s) => 40 - 26 * clamp((150 - s) / 300) ** 1.4 + 4 * gauss(s, 568, 240); mat({ alb: 0.2, tone: 0.45 });
-    for (let s = -120; s < 3140; s += 20) { const a = dk(s), b = dk(s + 20), q = [[P(s, 11, a), P(s + 20, 11, b), P(s + 20, 11, b + 3.4), P(s, 11, a + 3.4)], [P(s, -11, a), P(s + 20, -11, b), P(s + 20, -11, b + 3.4), P(s, -11, a + 3.4)], [P(s, 11, a + 3), P(s + 20, 11, b + 3), P(s + 20, -11, b + 3), P(s, -11, a + 3)], [P(s, 11, a), P(s + 20, 11, b), P(s + 20, -11, b), P(s, -11, a)]]; q.forEach((f) => face(f).add());
+    for (let s = -120; s < 3140; s += 20) { const a = dk(s), b = dk(s + 20), q = [[P(s, 11, a), P(s + 20, 11, b), P(s + 20, 11, b + 3.4), P(s, 11, a + 3.4)], [P(s, -11, a + 3.4), P(s + 20, -11, b + 3.4), P(s + 20, -11, b), P(s, -11, a)], [P(s, 11, a + 3), P(s + 20, 11, b + 3), P(s + 20, -11, b + 3), P(s, -11, a + 3)], [P(s, -11, a), P(s + 20, -11, b), P(s + 20, 11, b), P(s, 11, a)]]; q.forEach((f) => face(f).add());
       if ((s < E1 || s > E2) && (s / 20) % 2 === 0) for (const o of [-7, 7]) { const p = P(s, o, 0); at(p[0], p[2], yaw, 0); box(2.6, 2.4, 0, a); } }
     for (const s of [T1, T2]) for (const o of [-13, 13]) { const p = P(s, o, 0); at(p[0], p[2], yaw, 0); prism(rect(8, 6), -1, top, { top: rect(5, 4.4) }); prism(rect(17, 12), -1, 5); beacon(p[0], top + 2, p[2], 1.1); }
     for (const s of [T1, T2]) { const p = P(s, 0, 0); at(p[0], p[2], yaw, 0); for (const y of [30, 72, 108]) box(4, 24, y, y + 5); }

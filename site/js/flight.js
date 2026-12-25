@@ -33,6 +33,8 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
     place() { P.set(T); T0.set(T); V.fill(0); A.fill(0); TV.fill(0); TA.fill(0); E.fill(0); for (let i = 0; i < n; i++) landed[i] = P[i * 3 + 1] <= rest + 0.02 && P[i * 3 + 2] > shore ? 1 : 0; },
     // Take the speed of the goals at once, and know the wind: for machines that were already flying when we start to look.
     match() { V.set(TV); TA.fill(0); for (let i = 0; i < n; i++) if (!landed[i]) { E[i * 3] = wind.x; E[i * 3 + 2] = wind.z; A[i * 3] = LIMIT.drag * (V[i * 3] - wind.x); A[i * 3 + 1] = 0; A[i * 3 + 2] = LIMIT.drag * (V[i * 3 + 2] - wind.z); spin[i] = 1; } },
+    // Flight time runs k times slower from now on: what is seen to move goes on at the speed it had.
+    scale(k) { const q = k * k, top = LIMIT.speed; for (let i = 0; i < n * 3; i += 3) { let x = V[i] * k, y = V[i + 1] * k, z = V[i + 2] * k; const l = Math.sqrt(x * x + y * y + z * z); if (l > top) { const m = top / l; x *= m; y *= m; z *= m; } V[i] = x; V[i + 1] = y; V[i + 2] = z; for (let c = i; c < i + 3; c++) { TV[c] *= k; TA[c] *= q; A[c] *= q; } } },
     // Call after writing new goals into T, with the flight time since the last call. cut: the goal jumped, do not read it as speed.
     aim(dt, cut) {
       if (cut || dt < 1e-5) { T0.set(T); if (cut) { TV.fill(0); TA.fill(0); } return; }
@@ -48,7 +50,7 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
     fly(dt, h = 1 / 60) {
       separate();
       F.left += dt; const steps = Math.min(8, Math.floor(F.left / h + 1e-6));
-      for (let k = 0; k < steps; k++) step(h, (k + 1) / steps);
+      for (let k = 0; k < steps; k++) step(h, (k + 1) / steps, k === steps - 1);
       F.left = Math.max(0, Math.min(h, F.left - steps * h)); T0.set(T);
       return steps;
     },
@@ -63,23 +65,27 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
   // The hash is linear: those cells never share a bucket, and two cells side by side in x are one run in the sorted list (4 runs, not 27 lookups).
   // A push that grows as two machines close inside 1.55 m, plus damping of the closing speed.
   function separate() {
-    const R = 1.55, R2 = R * R, inv = 1 / (2 * R), mask = HASH - 1, BY = 37, BZ = 1369;
-    start.fill(0); S.fill(0);
-    for (let i = 0, j = 0; i < n; i++, j += 3) { const c = (Math.floor(P[j] * inv) + Math.floor(P[j + 1] * inv) * BY + Math.floor(P[j + 2] * inv) * BZ) & mask; cell[i] = c; start[c]++; }
+    const R = 1.55, R2 = R * R, inv = 1 / (2 * R), invR = 1 / R, mask = HASH - 1, BY = 37, BZ = 1369;
+    S.fill(0);
+    let anyAir = 0; for (let i = 0; i < n; i++) if (!landed[i]) { anyAir = 1; break; }
+    if (!anyAir) return;
+    start.fill(0);
+    for (let i = 0, j = 0; i < n; i++, j += 3) { const c = (((P[j] * inv + 4096) | 0) + ((P[j + 1] * inv + 4096) | 0) * BY + ((P[j + 2] * inv + 4096) | 0) * BZ) & mask; cell[i] = c; start[c]++; }
     let sum = 0; for (let c = 0; c < HASH; c++) { sum += start[c]; start[c] = sum; } start[HASH] = n;
     for (let i = n - 1; i >= 0; i--) { const m = --start[cell[i]], q = m * 3, j = i * 3; order[m] = i; near[q] = P[j]; near[q + 1] = P[j + 1]; near[q + 2] = P[j + 2]; }
     const wrap = start[1]; for (let m = 0; m < wrap; m++) { order[n + m] = order[m]; near[(n + m) * 3] = near[m * 3]; near[(n + m) * 3 + 1] = near[m * 3 + 1]; near[(n + m) * 3 + 2] = near[m * 3 + 2]; } start[HASH + 1] = n + wrap; // bucket 0 again after the last one
-    for (let s = 0; s < n; s++) {
+    for (let s = 0, sq = 0; s < n; s++, sq += 3) {
       const i = order[s]; if (landed[i]) continue;
-      const j = i * 3, x = P[j], y = P[j + 1], z = P[j + 2], base = Math.floor(x * inv - 0.5) + Math.floor(y * inv - 0.5) * BY + Math.floor(z * inv - 0.5) * BZ;
+      const x = near[sq], y = near[sq + 1], z = near[sq + 2], base = ((x * inv + 4095.5) | 0) + ((y * inv + 4095.5) | 0) * BY + ((z * inv + 4095.5) | 0) * BZ;
+      const j = i * 3, vx0 = V[j], vy0 = V[j + 1], vz0 = V[j + 2];
       let sx = 0, sy = 0, sz = 0;
       for (let r = 0; r < 4; r++) {
         const c = (base + (r & 1) * BY + (r >> 1) * BZ) & mask, e = start[c + 2];
         for (let m = start[c], q = m * 3; m < e; m++, q += 3) {
           const dx = x - near[q], dy = y - near[q + 1], dz = z - near[q + 2], d2 = dx * dx + dy * dy + dz * dz;
           if (d2 > R2 || d2 < 1e-6) continue;
-          const o = order[m] * 3, d = Math.sqrt(d2), close = -((V[j] - V[o]) * dx + (V[j + 1] - V[o + 1]) * dy + (V[j + 2] - V[o + 2]) * dz) / d;
-          const w = ((1 - d / R) * 9 + (close > 0 ? close * 0.5 : 0)) / d; sx += dx * w; sy += dy * w * 0.7; sz += dz * w;
+          const o = order[m] * 3, d = Math.sqrt(d2), invD = 1 / d, close = -((vx0 - V[o]) * dx + (vy0 - V[o + 1]) * dy + (vz0 - V[o + 2]) * dz) * invD;
+          const w = ((1 - d * invR) * 9 + (close > 0 ? close * 0.5 : 0)) * invD; sx += dx * w; sy += dy * w * 0.7; sz += dz * w;
         }
       }
       const l = sx * sx + sy * sy + sz * sz; if (l > 36) { const m = 6 / Math.sqrt(l); sx *= m; sy *= m; sz *= m; }
@@ -87,15 +93,18 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
     }
   }
 
-  function step(h, frac) {
-    F.time += h; const t = F.time, { speed, accel, g, drag, up, down } = LIMIT;
+  function step(h, frac, last = true) {
+    F.time += h; const t = F.time, { speed, accel, g, drag, up, down } = LIMIT, speed2 = speed * speed, invG2 = 1 / (g * g);
     const lag = 1 - Math.exp(-h / 0.13), est = 1 - Math.exp(-h / 0.9), calm = Math.exp(-h * 3.3), spinUp = 1 - Math.exp(-h / 0.28), spinDn = 1 - Math.exp(-h / 0.7), turn = 1 - Math.exp(-h / 1.1), settle = 1 - Math.exp(-h * 2.2);
-    const kp = 1.3, kv = 2.7, ab = 4.4, d0 = ab / (kp * kp), wx0 = wind.x, wz0 = wind.z, gu = wind.gust, amp = wind.amp;
+    const kp = 1.3, kv = 2.7, ab = 4.4, d0 = ab / (kp * kp), d02 = d0 * d0, wx0 = wind.x, wz0 = wind.z, gu = wind.gust, amp = wind.amp;
+    const t1 = (-t * 0.7 + 400) * K, t2 = (-t * 1.35 + 900) * K, t3 = (t * 1.9 + 900) * K, t4 = (t * 2.1 + 60) * K, t5 = (t * 1.7 + 60) * K;
+    const k021 = 0.021 * K, k017 = 0.017 * K, k063 = 0.063 * K, k045 = 0.045 * K, k08 = 0.08 * K, k05 = 0.05 * K, k3 = 3 * K, k7 = 7 * K;
+    const wFront = wind.front, invW = amp !== 0 ? 1 / wind.width : 0, rest03 = rest + 0.03, rest6 = rest + 6;
     let wsum = 0, air = 0, top = 0, vs = 0;
     for (let i = 0, j = 0; i < n; i++, j += 3) {
       const x = P[j], y = P[j + 1], z = P[j + 2];
       const gx = T0[j] + (T[j] - T0[j]) * frac, gy = T0[j + 1] + (T[j + 1] - T0[j + 1]) * frac, gz = T0[j + 2] + (T[j + 2] - T0[j + 2]) * frac;
-      const wantDown = gy <= rest + 0.03 && gz > shore;
+      const wantDown = gy <= rest03 && gz > shore;
       if (landed[i]) {
         const idle = arm[i] * 0.42; spin[i] += (Math.max(idle, wantDown ? 0 : 1) - spin[i]) * (wantDown && idle < spin[i] ? spinDn : spinUp);
         if (wantDown) { const ex = gx - x, ez = gz - z, q = ex * ex + ez * ez; if (q > 1e-6 && q < 1) { P[j] += ex * settle; P[j + 2] += ez * settle; } } // touched down a little off its pad: the last hand's breadth is made up on the ground, so lamp and pool of light share one place
@@ -104,41 +113,41 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
       }
       let vx = V[j], vy = V[j + 1], vz = V[j + 2];
       // moving air
-      const tb = SIN[((x * 0.021 + z * 0.017 - t * 0.7 + 400) * K) & M] + 0.6 * SIN[((x * 0.063 + y * 0.045 - t * 1.35 + 900) * K) & M] + 0.4 * SIN[((z * 0.08 - y * 0.05 + t * 1.9 + 900) * K) & M];
-      const own = SIN[((t * 2.1 + ph[i] * 3 + 60) * K) & M], own2 = SIN[((t * 1.7 + ph[i] * 7 + 60) * K) & M];
+      const tb = SIN[(x * k021 + z * k017 + t1) & M] + 0.6 * SIN[(x * k063 + y * k045 + t2) & M] + 0.4 * SIN[(z * k08 - y * k05 + t3) & M];
+      const phi = ph[i], own = SIN[(t4 + phi * k3) & M], own2 = SIN[(t5 + phi * k7) & M];
       let wx = wx0 * (1 + gu * tb) + own * gu, wy = own2 * 0.5 * gu, wz = wz0 * (1 + gu * tb) + own2 * gu;
-      if (amp !== 0) { const q = (wind.front - x - z * 0.12) / wind.width; if (q > 0) { const b = (q < 1 ? q * q * (3 - 2 * q) : Math.exp(-(q - 1) * 0.55)) * amp * (1 + 0.22 * tb); wx += b; wy += b * 0.06 * own; wz += b * 0.18; } }
-      wsum += Math.sqrt(wx * wx + wz * wz); air++;
+      if (amp !== 0) { const q = (wFront - x - z * 0.12) * invW; if (q > 0) { const b = (q < 1 ? q * q * (3 - 2 * q) : Math.exp(-(q - 1) * 0.55)) * amp * (1 + 0.22 * tb); wx += b; wy += b * 0.06 * own; wz += b * 0.18; } }
+      if (last) { wsum += Math.sqrt(wx * wx + wz * wz); air++; }
       E[j] += (wx - E[j]) * est; E[j + 1] += (wy - E[j + 1]) * est; E[j + 2] += (wz - E[j + 2]) * est;
-      const sh = shock[i], hold = 1 - 0.96 * sh; shock[i] = sh > 0.002 ? sh * calm : 0;
+      const sh = shock[i], hold = 1 - 0.96 * sh; if (sh > 0.002) shock[i] = sh * calm; else if (sh !== 0) shock[i] = 0;
       // where to be, how fast to go there
-      const ex = gx - x, ey = gy - y, ez = gz - z, d = Math.sqrt(ex * ex + ey * ey + ez * ez);
-      let k = (d < d0 ? kp : Math.min(speed, Math.sqrt(2 * ab * (d - d0 * 0.5))) / d) * hold;
+      const ex = gx - x, ey = gy - y, ez = gz - z, d2 = ex * ex + ey * ey + ez * ez;
+      let k; if (d2 < d02) k = kp * hold; else { const d = Math.sqrt(d2); k = (Math.min(speed, Math.sqrt(2 * ab * (d - d0 * 0.5))) / d) * hold; }
       let ux = TV[j] + ex * k, uy = TV[j + 1] + ey * k, uz = TV[j + 2] + ez * k;
-      const ul = Math.sqrt(ux * ux + uy * uy + uz * uz); if (ul > speed) { const m = speed / ul; ux *= m; uy *= m; uz *= m; }
+      const ul2 = ux * ux + uy * uy + uz * uz; if (ul2 > speed2) { const m = speed / Math.sqrt(ul2); ux *= m; uy *= m; uz *= m; }
       if (uy > up) uy = up; else if (uy < -down) uy = -down;
-      if (wantDown && uy < -0.5 && y < rest + 6) { const lim = -(0.55 + (y - rest) * 0.55); if (uy < lim) uy = lim; } // flare before touching down
+      if (wantDown && uy < -0.5 && y < rest6) { const lim = -(0.55 + (y - rest) * 0.55); if (uy < lim) uy = lim; } // flare before touching down
       const kh = kv * (0.25 + 0.75 * hold);
       let ax = TA[j] + (ux - vx) * kh + S[j] - drag * (E[j] - vx), ay = TA[j + 1] + (uy - vy) * kh + S[j + 1] - drag * (E[j + 1] - vy), az = TA[j + 2] + (uz - vz) * kh + S[j + 2] - drag * (E[j + 2] - vz);
-      const ah = Math.sqrt(ax * ax + az * az);
       ay = ay > 5.5 ? 5.5 : ay < -4.5 ? -4.5 : ay;
-      const cap = Math.min(accel, 0.71 * (g + ay)); if (ah > cap) { const m = cap / ah; ax *= m; az *= m; } // 35 degrees at most
+      const cap = Math.min(accel, 0.71 * (g + ay)), ah2 = ax * ax + az * az; if (ah2 > cap * cap) { const m = cap / Math.sqrt(ah2); ax *= m; az *= m; } // 35 degrees at most
       // the airframe has to turn before the thrust points the right way
-      A[j] += (ax - A[j]) * lag; A[j + 1] += (ay - A[j + 1]) * lag; A[j + 2] += (az - A[j + 2]) * lag;
-      vx += (A[j] + drag * (wx - vx)) * h; vy += (A[j + 1] + drag * (wy - vy)) * h; vz += (A[j + 2] + drag * (wz - vz)) * h;
+      const ajx = A[j] += (ax - A[j]) * lag, ajy = A[j + 1] += (ay - A[j + 1]) * lag, ajz = A[j + 2] += (az - A[j + 2]) * lag;
+      vx += (ajx + drag * (wx - vx)) * h; vy += (ajy + drag * (wy - vy)) * h; vz += (ajz + drag * (wz - vz)) * h;
       // A gust is outside force: drag grows with the square of the air speed, and no motor limit applies to it. Still air stops
       // the machine the same way once the gust has gone by, then its own thrust flies it back.
       if (sh > 0.002) { const rx = push[j] - vx, ry = push[j + 1] - vy, rz = push[j + 2] - vz, q = Math.min(0.6, BLOW * Math.sqrt(rx * rx + ry * ry + rz * rz) * h) * Math.min(1, sh * 9); vx += rx * q; vy += ry * q; vz += rz * q; }
       let ny = y + vy * h; const floor = z > shore ? rest : 0.9;
       if (ny < floor) { ny = floor; if (vy < 0) vy = 0; }
-      if (wantDown && ny < rest + 0.03 && d < 0.6) { landed[i] = 1; ny = rest; vx = vy = vz = 0; A[j] = A[j + 1] = A[j + 2] = 0; }
+      if (wantDown && ny < rest03 && d2 < 0.36) { landed[i] = 1; ny = rest; vx = vy = vz = 0; A[j] = A[j + 1] = A[j + 2] = 0; }
       P[j] = x + vx * h; P[j + 1] = ny; P[j + 2] = z + vz * h; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz;
-      const th = Math.sqrt(A[j] * A[j] + (A[j + 1] + g) * (A[j + 1] + g) + A[j + 2] * A[j + 2]) / g;
+      const ayg = A[j + 1] + g, th = Math.sqrt((A[j] * A[j] + ayg * ayg + A[j + 2] * A[j + 2]) * invG2);
       spin[i] += (Math.sqrt(th) - spin[i]) * spinUp;
-      const v2 = vx * vx + vz * vz; vs += Math.sqrt(v2 + vy * vy); if (ny > top) top = ny;
+      const v2 = vx * vx + vz * vz;
+      if (last) { vs += Math.sqrt(v2 + vy * vy); if (ny > top) top = ny; }
       if (v2 > 16) { let dy = Math.atan2(-vx, -vz) * 0.35 - yaw[i]; yaw[i] += dy * turn * 0.4; } // the nose follows long legs a little
     }
-    F.meanWind = air ? wsum / air : Math.hypot(wx0, wz0); F.airborne = air; F.top = top; F.meanSpeed = air ? vs / air : 0;
+    if (last) { F.meanWind = air ? wsum / air : Math.hypot(wx0, wz0); F.airborne = air; F.top = top; F.meanSpeed = air ? vs / air : 0; }
   }
   return F;
 }

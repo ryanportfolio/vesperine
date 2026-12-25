@@ -75,15 +75,28 @@ async function build(gl, { font = '600 100px "Barlow Condensed","Arial Narrow",A
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
-  return { envS, envD, atlas, aniso: an };
+  // 32x32x32 RGBA8 3D noise texture for smooth value noise and droplet jitter on close machines (own integer hash, < 1 ms CPU).
+  const N3 = 32, n3 = new Uint8Array(N3 * N3 * N3 * 4);
+  for (let z = 0, o = 0; z < N3; z++) for (let y = 0; y < N3; y++) for (let x = 0; x < N3; x++, o += 4) {
+    let a = (Math.imul(x, 0x9E3779B1) + Math.imul(y, 0x6C62272F) + Math.imul(z, 0x3D4D51CB)) >>> 0;
+    a ^= a >>> 15; a = Math.imul(a, 0x7FB5D329) >>> 0; a ^= a >>> 13; a = Math.imul(a, 0x4B1D8E67) >>> 0; a ^= a >>> 16;
+    const b = (Math.imul(a, 0x5851F42D) >>> 0) ^ ((Math.imul(a, 0x5851F42D) >>> 0) >>> 14);
+    n3[o] = (a >>> 16) & 255; n3[o + 1] = (a >>> 8) & 255; n3[o + 2] = (b >>> 16) & 255; n3[o + 3] = (b >>> 8) & 255;
+  }
+  const noise3 = gl.createTexture(); gl.bindTexture(gl.TEXTURE_3D, noise3); gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, N3, N3, N3);
+  gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, N3, N3, N3, gl.RGBA, gl.UNSIGNED_BYTE, n3);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, k, gl.REPEAT);
+  return { envS, envD, atlas, noise3, aniso: an };
 }
 
 // q = position inside the number's box, 0..1 left to right and top to bottom. Four digits, tabular.
 // The gradient is passed in so the cell jumps between digits do not pick a tiny mip.
 export const NUMBER = `uniform sampler2D uAtlas;
+const float P10[4]=float[4](1000.,100.,10.,1.);
 float numberMask(vec2 q,float n,vec2 gx,vec2 gy){
   if(any(lessThan(q,vec2(0)))||any(greaterThanEqual(q,vec2(1)))) return 0.;
-  float i=floor(q.x*4.),d=mod(floor(n/pow(10.,3.-i)+.0001),10.); vec2 c=vec2(fract(q.x*4.),q.y);
+  int i=int(floor(q.x*4.)); float d=mod(floor(n/P10[clamp(i,0,3)]+.0001),10.); vec2 c=vec2(fract(q.x*4.),q.y);
   vec2 s=vec2(96./1024.,.5); return textureGrad(uAtlas,(vec2(d,0.)+c)*s,gx*vec2(4.,1.)*s,gy*vec2(4.,1.)*s).r;
 }
 float wordMask(vec2 q,vec2 gx,vec2 gy){

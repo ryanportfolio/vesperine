@@ -1,5 +1,5 @@
 // Runs the page's own code without a browser and hands out where each drone is.
-// opening(n): the first 11 seconds, second by second. evening(n): the 70 seconds after the first scroll.
+// opening(n): the first 11 seconds, second by second. evening(n): the show after the first scroll.
 import { readFileSync } from 'node:fs';
 import * as show from '../../site/js/show.js';
 import { createRoute } from '../../site/js/route.js';
@@ -10,7 +10,7 @@ export const FILM = show.FILM, COME = show.COME;
 
 export function opening(n) {
   const name = show.word(show.unpack(bytes(n), n), n), hero = name.tint.findIndex((v, i) => i % 3 === 0 && Math.abs(v - show.AMBER[0]) < 1e-6 && Math.abs(name.tint[i + 1] - show.AMBER[1]) < 1e-6 && Math.abs(name.tint[i + 2] - show.AMBER[2]) < 1e-6) / 3;
-  return { n, hero, word: show.wordCount(n), at(second) { const P = new Float32Array(n * 3), G = new Float32Array(n); name.age = second * COME.rate; name.pose(name.age, 0, P, G); const lamp = show.starLamp(name.age); return { P, G, C: name.tint.slice(), lamp }; } };
+  return { n, hero, word: show.wordCount(n), at(second) { const P = new Float32Array(n * 3), G = new Float32Array(n); name.age = second * COME.rate; /* as engine.js does: flight seconds for the drones of the name, seconds on the clock for the rest */ name.pose(second, 0, P, G); const lamp = show.starLamp(name.age); return { P, G, C: name.tint.slice(), lamp }; } };
 }
 
 // Calls look({ t, film, name, inst, now }) for every picture, fps of them a second. inst is the buffer the graphics card gets, STRIDE numbers a drone.

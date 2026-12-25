@@ -58,13 +58,29 @@ const flipLE = (r) => flipChord(r) * .45 + 1.5 * r * (1 - r), flipTE = (r) => -f
 const flukeLE = table([[0, 12.5], [.12, 9.6], [.3, 6.6], [.5, 3.4], [.7, -.6], [.86, -4.8], [.95, -8.2], [1, -11]], 1);
 const flukeTE0 = table([[0, -1.2], [.05, -4.4], [.13, -6.8], [.28, -7.8], [.45, -7.2], [.62, -7.0], [.8, -8.4], [.92, -10.4], [1, -11.8]], 1);
 
-export function build(n, seed = 1) {
+export function* buildSteps(n, seed = 1) {
+  let y0 = performance.now(); const tick = () => performance.now() - y0 > 6;
   const R = rng(seed * 7919 + 13), scale = Math.sqrt(4096 / n), gap = 2.02 * Math.min(1.5, scale);
   const recs = []; // {node, f, a, b, nu, nv, nw, two, base, rim, tint, x,y,z}
-  // spacing test in the straight rest pose
-  const cell = 4, grid = new Map(), key = (x, y, z) => Math.floor(x / cell) * 73856093 ^ Math.floor(y / cell) * 19349663 ^ Math.floor(z / cell) * 83492791;
-  const free = (x, y, z, d, own) => { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) { const g = grid.get(key(x + i * cell, y + j * cell, z + k * cell)); if (g) for (const q of g) { const e = q.clear && !own ? Math.max(d, q.clear) : d; if ((q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2 < e * e) return false; } } return true; };
-  const add = (r, d) => { if (!free(r.x, r.y, r.z, d, r.clear)) return false; recs.push(r); const k = key(r.x, r.y, r.z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(r); return true; };
+  // spacing test in the straight rest pose (flat typed-array spatial hash)
+  const cell = 4, invC = 0.25, HSIZE = 16384, HMASK = HSIZE - 1, gHead = new Int32Array(HSIZE).fill(-1);
+  let gCap = n + 256, gLen = 0, gNext = new Int32Array(gCap), gX = new Float32Array(gCap), gY = new Float32Array(gCap), gZ = new Float32Array(gCap), gCl = new Float32Array(gCap);
+  const gKey = (cx, cy, cz) => (((Math.imul(cx, 73856093) ^ Math.imul(cy, 19349663) ^ Math.imul(cz, 83492791)) >>> 0) & HMASK);
+  const gPush = (x, y, z, cl) => {
+    if (gLen === gCap) { const nc = gCap * 2, grow = (a, T) => { const b = new T(nc); b.set(a); return b; }; gNext = grow(gNext, Int32Array); gX = grow(gX, Float32Array); gY = grow(gY, Float32Array); gZ = grow(gZ, Float32Array); gCl = grow(gCl, Float32Array); gCap = nc; }
+    const h = gKey(Math.floor(x * invC), Math.floor(y * invC), Math.floor(z * invC)), i = gLen++; gX[i] = x; gY[i] = y; gZ[i] = z; gCl[i] = cl || 0; gNext[i] = gHead[h]; gHead[h] = i;
+  };
+  const free = (x, y, z, d, own) => {
+    const cx = Math.floor(x * invC), cy = Math.floor(y * invC), cz = Math.floor(z * invC), d2 = d * d;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) {
+      for (let q = gHead[gKey(cx + i, cy + j, cz + k)]; q >= 0; q = gNext[q]) {
+        const cl = gCl[q], e2 = cl && !own && cl > d ? cl * cl : d2, dx = gX[q] - x, dy = gY[q] - y, dz = gZ[q] - z;
+        if (dx * dx + dy * dy + dz * dz < e2) return false;
+      }
+    }
+    return true;
+  };
+  const add = (r, d) => { if (!free(r.x, r.y, r.z, d, r.clear)) return false; recs.push(r); gPush(r.x, r.y, r.z, r.clear); return true; };
   const surf = (s, p) => { const c = Math.cos(p); return [-s * L, (c > 0 ? back(s) : belly(s)) * L * c, wide(s) * L * Math.sin(p)]; };
   const onBody = (s, p, o, lift = 0, d = gap) => {
     const q = surf(s, p), e = 1e-3, A = surf(s + e, p), B = surf(s, p + e), ax = A[0] - q[0], ay = A[1] - q[1], az = A[2] - q[2], bx = B[0] - q[0], by = B[1] - q[1], bz = B[2] - q[2];
@@ -82,7 +98,7 @@ export function build(n, seed = 1) {
   const COLD = [.62, .84, 1], ICE = [.80, .92, 1], WARM = [1, .80, .58], DEEP = [.13, .34, 1], MID = [.24, .50, 1];
   const mix = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
   const step = gap * 1.04, tight = gap * .94;
-  const block = (x, y, z, clear) => { const k = key(x, y, z); if (!grid.has(k)) grid.set(k, []); grid.get(k).push({ x, y, z, clear }); };
+  const block = (x, y, z, clear) => { gPush(x, y, z, clear); };
   for (const q of [-1, 1]) for (let x = -6.5; x < 5.5; x += 1.5) block(-.30 * L + x, -.040 * L, q * .120 * L, gap * 1.15);
   // 1 eye, mouth line
   for (const q of [-1, 1]) onBody(.227, q * 97 * RAD, { tint: [1, .9, .72], base: 1.6, rim: 0, clear: gap * 1.75, part: 2 });
@@ -111,7 +127,7 @@ export function build(n, seed = 1) {
   }
   // 6 throat grooves, chin to navel, outer ones shorter
   const arcs = (s) => { const T = [0]; let q = surf(s, 0); for (let i = 1; i <= 90; i++) { const p = surf(s, i * PI / 90); T.push(T[i - 1] + Math.hypot(p[1] - q[1], p[2] - q[2])); q = p; } return T; };
-  const cache = new Map(), arcT = (s) => { const k = Math.round(s * 1000); if (!cache.has(k)) cache.set(k, arcs(k / 1000)); return cache.get(k); };
+  const cache = new Array(1001), arcT = (s) => { const k = Math.round(s * 1000); return cache[k] || (cache[k] = arcs(k / 1000)); };
   const phiAt = (s, d) => { const T = arcT(s); if (d >= T[90]) return PI; let i = 0; while (i < 89 && T[i + 1] < d) i++; return (i + (d - T[i]) / (T[i + 1] - T[i])) * PI / 90; };
   const arcOf = (s, p) => { const T = arcT(s), k = clamp(p / PI * 90, 0, 89.999), i = k | 0; return lerp(T[i], T[i + 1], k - i); };
   const throat = table([[0, 56], [.03, 70], [.08, 78], [.14, 76], [.20, 60], [.26, 58], [.34, 60], [.44, 52], [.57, 40]], 1); // half angle of the pleated field from the belly line
@@ -123,7 +139,7 @@ export function build(n, seed = 1) {
   // 7 skin: even staggered rows parallel to the back. The row gap is solved so the count comes out right.
   const lines = recs.length, wantSpray = Math.round(n * .12), want = n - wantSpray - lines;
   const skin = (e, put) => { let count = 0, row = 0; for (let s = .012; s < .965; s += e * .866 / L, row++) { const T = arcT(s)[90], edge = arcOf(s, PI - throat(s) * RAD); for (let d = e * (row & 1 ? 1 : .5); d < T - e * .25; d += e) if (d < edge - e * .5 || s > endAt((T - d) / (T - edge) * pairs) + .008) for (const q of [-1, 1]) if (put(s, q * phiAt(s, d), d / T)) count++; } return count; };
-  let lo = gap * .93, hi = gap * 4; for (let i = 0; i < 12; i++) { const e = (lo + hi) / 2, c = skin(e, (s, p) => { const q = surf(s, p); return free(q[0], q[1], q[2], gap * .92); }); if (c > want) lo = e; else hi = e; }
+  let lo = gap * .93, hi = gap * 4; for (let i = 0; i < 12; i++) { const e = (lo + hi) / 2, c = skin(e, (s, p) => { const q = surf(s, p); return free(q[0], q[1], q[2], gap * .92); }); if (c > want) lo = e; else hi = e; if (tick()) { yield; y0 = performance.now(); } }
   skin(hi, (s, p, d) => onBody(s, p, { tint: mix(DEEP, MID, ss(.45, .85, d) * .8), base: .40, rim: 1.0 }, 0, gap * .92));
   const bodyCount = Math.min(recs.length, n); recs.length = bodyCount;
 
@@ -209,6 +225,7 @@ export function build(n, seed = 1) {
       }
       prev[i] = y; px[i] = q[0]; pz[i] = q[2];
     }
+    if ((k & 7) === 7 && tick()) { yield; y0 = performance.now(); }
   }
   {
     let sx = 0, cx = 0; for (let i = 0; i < m; i++) if (way[i * W + 6] > 0 && recs[i].s > .6) { sx += way[i * W + 7] - recs[i].s * L * 1.02; cx++; }
@@ -315,10 +332,12 @@ export function build(n, seed = 1) {
   }
   { // parked fin machines: raise one of any pair that would sit too close while dark
     const P = new Float32Array(n * 3), G = new Float32Array(n), fins = []; for (let i = 0; i < m; i++) if (recs[i].two) fins.push(i);
-    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < 26; k++) { pose(0, k < 14 ? k * .022 : .3 + (k - 14) * .05, P, G, [0, 3, 10]); for (let a = 0; a < fins.length; a++) for (let b = a + 1; b < fins.length; b++) { const i = fins[a] * 3, j = fins[b] * 3; if (Math.max(0, G[fins[a]]) + Math.max(0, G[fins[b]]) > 0 || (P[i] - P[j]) ** 2 + (P[i + 1] - P[j + 1]) ** 2 + (P[i + 2] - P[j + 2]) ** 2 > 2.9) continue; const up = d_floor[fins[b]] <= d_floor[fins[a]] ? fins[b] : fins[a]; if (d_floor[up] < 11) { d_floor[up] += 2.05; P[up * 3 + 1] += 2.05; } } }
+    for (let pass = 0; pass < 2; pass++) for (let k = 0; k < 26; k++) { pose(0, k < 14 ? k * .022 : .3 + (k - 14) * .05, P, G, [0, 3, 10]); for (let a = 0; a < fins.length; a++) for (let b = a + 1; b < fins.length; b++) { const i = fins[a] * 3, j = fins[b] * 3; if (Math.max(0, G[fins[a]]) + Math.max(0, G[fins[b]]) > 0 || (P[i] - P[j]) ** 2 + (P[i + 1] - P[j + 1]) ** 2 + (P[i + 2] - P[j + 2]) ** 2 > 2.9) continue; const up = d_floor[fins[b]] <= d_floor[fins[a]] ? fins[b] : fins[a]; if (d_floor[up] < 11) { d_floor[up] += 2.05; P[up * 3 + 1] += 2.05; } } if (tick()) { yield; y0 = performance.now(); } }
   }
+  if (tick()) { yield; y0 = performance.now(); }
   crown();
   // where to look: a slow point near the middle of the lit part, for a camera that has to pan (narrow screens)
   const focus = (u, out = [0, 0, 0]) => { out[0] = evalSpline(SP[ID.ax], u); out[1] = Math.max(24, evalSpline(SP[ID.ay], u)); out[2] = evalSpline(SP[ID.az], u); return out; };
   return { name: 'whale', count: n, size: [270, 150, 120], loop: 0, seconds: SECONDS, tint, foam, spray, part, pose, focus, stats: { lines, skin: bodyCount - lines, spray: n - bodyCount, rowGap: hi } };
 }
+export function build(n, seed = 1) { const it = buildSteps(n, seed); let r = it.next(); while (!r.done) r = it.next(); return r.value; }

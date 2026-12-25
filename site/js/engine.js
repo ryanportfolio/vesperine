@@ -15,44 +15,47 @@ const RAD = Math.PI / 180, // what a slow machine gives up, step by step: pictur
 const LATE = [[FILM.one + 8, 0], [FILM.out, 0.22], [FILM.geese + 6, 0.45], [FILM.whale + 6, 0.72], [FILM.seed, 0.9], [FILM.down + 14, 1]];
 const lateAt = (f) => { if (f <= LATE[0][0]) return 0; for (let i = 1; i < LATE.length; i++) if (f < LATE[i][0]) { const [a, x] = LATE[i - 1], [b, y] = LATE[i]; return x + (y - x) * (f - a) / (b - a); } return 1; };
 
-export async function createEngine({ canvas, n, mobile, perf, start = 0 }) {
+export async function createEngine({ canvas, n, mobile, perf, start = 0, prelude = null }) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('no-webgl2');
   gl.getExtension('OES_texture_float_linear');
   const pads = fieldGrid(n), hero = pads.hero, bin = fetch(new URL(`../data/show-${n}.bin`, import.meta.url)).then((r) => { if (!r.ok) throw new Error('show data ' + r.status); return r.arrayBuffer(); });
   const worker = new Worker(new URL('./sim.js', import.meta.url), { type: 'module' }); let fail; const broken = new Promise((_, no) => { fail = no; }); broken.catch(() => 0); worker.onerror = (e) => fail(new Error('flight worker: ' + e.message));
   const heroAt = [pads.xyz[hero * 3], REST, pads.xyz[hero * 3 + 2]], cam = createCamera(cameraKeys(heroAt), cameraKeys(heroAt, true));
-  let R = null, G = null, w = 0, h = 0, cssW = 1, cssH = 1, level = 0, want = start, running = false, raf = 0, last = 0, time = 0, dirty = true, mine = start < FILM.home; // mine: the page itself draws the opening, until the worker has caught up
+  let R = null, G = null, w = 0, h = 0, cssW = 1, cssH = 1, level = 0, want = start, running = false, raf = 0, inFrame = false, last = 0, time = 0, dirty = true, paused = false, follow = -1, mine = start < FILM.home; // mine: the page itself draws the opening, until the worker has caught up
+  const wake = () => { if (running && !raf && !inFrame) { last = 0; raf = requestAnimationFrame(frame); } };
   let inst = new Float32Array(n * STRIDE), spare = [new Float32Array(n * STRIDE), new Float32Array(n * STRIDE)], busy = false, owed = 0, ready = false, placing = null;
   const f = { gl, time: 0, dt: 0, view: null, proj: null, viewProj: null, eye: [0, 3, 8], bank: [0, 3, 8], w: 0, h: 0, mirrored: false, n };
   const shades = { box: new Float32Array(20), k: new Float32Array(5), head: 1, top: new Float32Array(12) }; // top: the header's three parts
   const words = () => { const W = R.words, a = canvas.width / 2, b = canvas.height / 2; for (let i = 0; i < 8; i++) { const s = i < 5 ? shades.box : shades.top, o = (i < 5 ? i : i - 5) * 4, w = i * 4; W.box[w] = s[o] / a - 1; W.box[w + 1] = 1 - s[o + 1] / b; W.box[w + 2] = s[o + 2] / a; W.box[w + 3] = s[o + 3] / b; W.k[i] = i < 5 ? Math.min(0.97, shades.k[i] * 1.7) : s[o + 2] ? 1 : 0; } };
   const E = {
-    gl, n, hero, cam, shades, frames: 0, simMs: 0, gpuMs: 0, cpuMs: 0, scale: 1, paused: false, listeners: new Set(), view: f, follow: -1, followW: 0, lastFollow: -1, swing: 0, flare: false,
+    gl, n, hero, cam, shades, frames: 0, simMs: 0, gpuMs: 0, cpuMs: 0, scale: 1, listeners: new Set(), view: f, followW: 0, lastFollow: -1, swing: 0, flare: false,
+    get paused() { return paused; }, set paused(v) { paused = !!v; if (!paused) wake(); },
+    get follow() { return follow; }, set follow(v) { follow = v; wake(); },
     pointer: { x: -1, y: -1, vx: 0, vy: 0, on: false }, now: { come: start < FILM.home ? 0 : 1, age: start < FILM.home ? 0 : 1e9, clock: start, v: 0, idle: 0, rate: 1, u: 0, name: '', air: 0, lit: 0, top: 0, wind: 0, speed: 0, lean: 0, drift: 0, fast: 0, heroSpin: 0, heroUp: 0, heroLamp: 0, front: -1e4, gust: 0, felt: 1.7, blown: 0, ring: 0, ringK: 0, flash: 0 },
     get inst() { return inst; }, set film(x) { want = x; }, get film() { return want; }, get w() { return cssW; }, get h() { return cssH; }, get dots() { return canvas.width / cssW; }, get clock() { return E.now.clock; }, get ready() { return ready && !!G?.complete; },
-    start() { if (running || !R) return; running = true; last = 0; raf = requestAnimationFrame(frame); }, stop() { running = false; cancelAnimationFrame(raf); },
-    redraw() { dirty = true; }, async rebuild() { G?.night.quit(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); fence = null; timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); queries.length = 0; E.gpuMs = 0; await build(); }, resize: size, project, pick, facts,
+    start() { if (running || !R) return; running = true; wake(); }, stop() { running = false; cancelAnimationFrame(raf); raf = 0; },
+    redraw() { dirty = true; wake(); }, async rebuild() { G?.quit(); gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear'); fence = null; timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'); queries.length = 0; E.gpuMs = 0; await build(); }, resize: size, project, pick, facts,
     // Settle the evening at a film second and show it, nothing in flight: reduced motion and tests.
-    place(film) { want = film; veil.clear(); landing = moved = null; if (E.paused) flow = 0; return new Promise((ok) => { placing = ok; worker.postMessage({ kind: 'place', film, eye: cam.at(film, new Float64Array(7)).slice(0, 3) }); }); }, // lit for where the camera will stand, not where it was
+    place(film) { want = film; veil.clear(); landing = moved = null; if (paused) flow = 0; wake(); return new Promise((ok) => { placing = ok; worker.postMessage({ kind: 'place', film, eye: cam.at(film, new Float64Array(7)).slice(0, 3) }); }); }, // lit for where the camera will stand, not where it was
     // The calm cut: the picture dims to night, land() says where the show goes ({ film, to, v }), and it comes up again with everything on its way.
-    cut(land) { if (veil.phase || placing) return; landing = land; veil.close(); }, get dark() { return veil.shut; }, get dim() { return veil.k; },
+    cut(land) { if (veil.phase || placing) return; landing = land; veil.close(); wake(); }, get dark() { return veil.shut; }, get dim() { return veil.k; },
     destroy() { E.stop(); worker.terminate(); R?.dispose(); G?.dispose(); },
   };
   // Firefox links on the thread that also shows the canvas. So the first picture (lamps still dark) is shown and held there while the field and the airframe link, 1 s; then the lamps come on.
   const held = !parallel(gl); let sized = true, show; const shown = new Promise((ok) => { show = ok; });
-  async function build() { [R, G] = await Promise.all([createRenderer(gl, { n, samples: mobile ? 2 : 4 }), createWorld(gl, { n, pads, mobile, all: start >= FILM.home || E.frames > 0, after: held ? shown : null })]); setTimeout(show, 300); G.late.then(() => { dirty = true; }).catch(fail); G.night.late = () => { dirty = true; }; /* a paused picture is drawn again when a program arrives */ if (perf) E.parts = { R, G }; w = h = 0; size(); }
+  async function build() { [R, G] = await Promise.all([createRenderer(gl, { n, samples: mobile ? 2 : 4 }), createWorld(gl, { n, pads, mobile, all: start >= FILM.home || E.frames > 0, after: held ? shown : null })]); setTimeout(show, 300); G.late.then(() => { dirty = true; wake(); }).catch(fail); G.night.late = () => { dirty = true; wake(); }; /* a paused picture is drawn again when a program arrives */ if (perf) E.parts = { R, G }; w = h = 0; size(); }
 
   worker.onmessage = ({ data: m }) => {
-    if (m.kind === 'ready') { ready = true; return; } if (m.kind === 'born') { busy = false; lead = Math.max(lead, (time - sent) * 1.5); return; }
-    if (mine && !m.still && m.now.age < E.now.age - 1.2) { spare.push(m.inst); busy = false; lead = Math.max(lead, (time - sent) * 1.5); asked = -1; return; } mine = false; // a late answer would take the opening back: once more
-    spare.push(inst); inst = m.inst; if (spare.length > 3) spare.shift(); E.now = m.now; E.simMs += (m.now.ms - E.simMs) * 0.08; dirty = true;
+    if (m.kind === 'ready') { ready = true; wake(); return; } if (m.kind === 'born') { busy = false; lead = Math.max(lead, (time - sent) * 1.5); return; }
+    if (mine && !m.still && m.now.age < E.now.age - 1.2) { spare.push(m.inst); busy = false; lead = Math.max(lead, (time - sent) * 1.5); asked = -1; return; } mine = false; E.prelude = null; /* only the page draws the first screen */ // a late answer would take the opening back: once more
+    spare.push(inst); inst = m.inst; if (spare.length > 3) spare.shift(); E.now = m.now; E.simMs += (m.now.ms - E.simMs) * 0.08; dirty = true; wake();
     if (m.still) { snap = true; if (moved) { if (moved.v) { rig.E = E; rig.want = want; cam.run(E.now, inst, time, rig, moved.v); } else cam.cut(); moved = null; veil.open(); } else cam.cut(); placing?.(); placing = null; } else busy = false;
   };
 
   function size() {
     cssW = canvas.clientWidth || innerWidth; cssH = canvas.clientHeight || innerHeight; cam.portrait(cssW < cssH * 0.9); sized = true; const d = Math.min(devicePixelRatio || 1, mobile ? 1.75 : 2), W = Math.round(cssW * d), H = Math.round(cssH * d);
-    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } E.scale = STEPS[level][0]; E.level = level; E.gpuMs = 0; R?.size(W, H, E.scale); if (G) G.night.scale = STEPS[level][1] * (mobile ? 0.84 : 1); if (R) R.glow = STEPS[level][2]; if (R) { w = R.w; h = R.h; } dirty = true;
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; } E.scale = STEPS[level][0]; E.level = level; E.gpuMs = 0; R?.size(W, H, E.scale); if (G) G.night.scale = STEPS[level][1] * (mobile ? 0.84 : 1); if (R) R.glow = STEPS[level][2]; if (R) { w = R.w; h = R.h; } dirty = true; wake();
   }
 
   // Nobody has moved yet: a light gust crosses the word by itself, well after the name could be read and then now and again, so the page shows what a stroke does.
@@ -76,7 +79,7 @@ export async function createEngine({ canvas, n, mobile, perf, start = 0 }) {
   function camera(dt) {
     const asp = rig.asp = cssW / cssH; rig.E = E; rig.want = E.film; cam.step(E.now, inst, dt, time, rig);
     let fov = cam.fov; if (asp < 1.6) { const k = Math.min(1.75, Math.pow(1.6 / asp, 0.62)); fov = (2 * Math.atan(Math.tan((fov * RAD) / 2) * k)) / RAD; }
-    f.eye = cam.eye; f.look = cam.look; f.bank = cam.bank; f.ride = cam.ride; f.fov = fov; f.view = m4.lookAt(f.eye, f.look); f.proj = m4.perspective(fov * RAD, asp, 0.05, 6000); f.viewProj = m4.mul(f.proj, f.view);
+    f.eye = cam.eye; f.look = cam.look; f.bank = cam.bank; f.ride = cam.ride; f.near = cam.pass.w; f.fov = fov; f.view = m4.lookAt(f.eye, f.look); f.proj = m4.perspective(fov * RAD, asp, 0.05, 6000); f.viewProj = m4.mul(f.proj, f.view);
   }
 
   let fence = null; // E.shown: the GPU has really finished a picture, so the page may fade it in
@@ -103,16 +106,24 @@ export async function createEngine({ canvas, n, mobile, perf, start = 0 }) {
   }
   const pace = pacer();
   function frame(now) {
-    if (!running) return; raf = requestAnimationFrame(frame); if (!pace(now)) return;
-    const ms = last ? now - last : 16.7, dt = Math.min(0.05, ms / 1000); last = now; gaps.push(ms); if (gaps.length > 40) gaps.shift(); if (gaps.length === 40 && E.frames % 40 === 0) { sorted.set(gaps); sorted.sort(); budget = Math.min(24, Math.max(16.7, sorted[8])); }
-    E.before?.(); if (held && E.shown && G && !G.complete && !sized) return; sized = false; if (E.paused && !dirty && !(E.followW && E.follow < 0) && !flow && !veil.phase) return; dirty = false; const t0 = performance.now(), ease = (flow = Math.min(1, Math.max(0, flow + (E.paused ? -dt : dt) / 0.4))), own = dt * ease * ease * (3 - 2 * ease); time += own;
-    { const to = lateAt(E.now.clock); hour.k = snap || E.frames < 3 ? to : hour.k + (to - hour.k) * (1 - Math.exp(-dt * 1.7)); snap = false; } swap(dt); if (mine) early(own); camera(E.follow < 0 && E.followW ? dt : own); if (flow) fly(own); draw(); wall += dt; for (const l of E.listeners) l(dt, wall); E.cpuMs += (performance.now() - t0 - E.cpuMs) * 0.08; if (!E.fixed) adapt(ms);
+    raf = 0; if (!running) return;
+    if (!pace(now)) { raf = requestAnimationFrame(frame); return; }
+    inFrame = true;
+    try {
+      const ms = last ? now - last : 16.7, dt = Math.min(0.05, ms / 1000); last = now; gaps.push(ms); if (gaps.length > 40) gaps.shift(); if (gaps.length === 40 && E.frames % 40 === 0) { sorted.set(gaps); sorted.sort(); budget = Math.min(Math.max(24, pace.aim * 1.03), Math.max(16.7, sorted[8])); }
+      E.before?.(); if (held && E.shown && G && !G.complete && !sized) { raf = requestAnimationFrame(frame); return; } sized = false;
+      if (paused && !dirty && !(E.followW && follow < 0) && !flow && !veil.phase && E.shown) return; // settled while paused: sleep until woken
+      dirty = false; const t0 = performance.now(), ease = (flow = Math.min(1, Math.max(0, flow + (paused ? -dt : dt) / 0.4))), own = dt * ease * ease * (3 - 2 * ease); time += own;
+      { const to = lateAt(E.now.clock); hour.k = snap || E.frames < 3 ? to : hour.k + (to - hour.k) * (1 - Math.exp(-dt * 1.7)); snap = false; } swap(dt); if (mine) early(own); camera(follow < 0 && E.followW ? dt : own); if (flow) fly(own); draw(); wall += dt; for (const l of E.listeners) l(dt, wall); E.cpuMs += (performance.now() - t0 - E.cpuMs) * 0.08; if (!E.fixed) adapt(ms);
+      if (running && !raf && (!paused || dirty || (E.followW && follow < 0) || flow || veil.phase || !E.shown)) raf = requestAnimationFrame(frame);
+    } finally { inFrame = false; }
   }
   // In Firefox first light waits for the airframes (held, above), or the lamp would hang there half lit for that second.
   // Until the worker has built its figures the page draws the opening itself, one frame behind its own clock, as pictures from the worker are.
   let word = null, asked = -1, sent = 0, lead = 0.2; const t0 = { at: 0 }, a0 = new Float64Array(9);
   function early(dt) {
-    if (!word) return; if (!t0.at && (!held || G.complete)) t0.at = time; const s = t0.at ? Math.max(0, time - dt - t0.at) : 0, { P, G: L, fig, map } = word, life = dt * COME.rate, q = life > 1e-4 ? 1 / life : 0, age = (fig.age = s * COME.rate), ho = hero * STRIDE; fig.pose(s, 0, P, L);
+    if (!word) return; if (E.prelude) { if ((!held || G.complete) && E.prelude.pose(dt, inst, f, hero)) E.prelude = null; return; } // the first screen: the opening waits until the visitor has chosen
+    if (!t0.at && veil.shut) return; /* a jump away from the first screen: the opening need not begin */ if (!t0.at && (!held || G.complete)) t0.at = time; const s = t0.at ? Math.max(0, time - dt - t0.at) : 0, { P, G: L, fig, map } = word, life = dt * COME.rate, q = life > 1e-4 ? 1 / life : 0, age = (fig.age = s * COME.rate), ho = hero * STRIDE; fig.pose(s, 0, P, L);
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) { const k = map[i], j = k * 3; for (let c = 0; c < 3; c++) { if (q) inst[o + 12 + c] = s > 0 ? (P[j + c] - inst[o + c]) * q : 0; inst[o + c] = P[j + c]; inst[o + 8 + c] = fig.tint[j + c]; } inst[o + 3] = L[k]; }
     // the amber one is near the lens: it leans into its way as the flight model will have it lean, and its rotors turn
     const h = 0.3; for (let k = 0; k < 3; k++) fig.star(age + (k - 1) * h, a0, k * 3); const lean = (c, wind) => (a0[c] + a0[c + 6] - 2 * a0[c + 3]) / (h * h) + 0.24 * ((a0[c + 6] - a0[c]) / (2 * h) - wind), x = lean(0, 1.7), y = lean(1, 0) + 9.81, z = lean(2, 0.77), l = 1 / Math.sqrt(x * x + y * y + z * z);
@@ -133,8 +144,8 @@ export async function createEngine({ canvas, n, mobile, perf, start = 0 }) {
     return best;
   }
 
-  const buf = await bin; if (start < FILM.home) place0(buf.slice(0)); worker.postMessage({ kind: 'init', n, bin: buf, start }, [buf]);
-  const waitReady = start < FILM.home ? null : new Promise((ok) => { const id = setInterval(() => { if (ready) { clearInterval(id); ok(); } }, 8); });
-  size(); camera(0.016); await Promise.race([build(), broken.then(() => 0)]); if (waitReady) { await waitReady; await E.place(start); } cam.cut(); return E;
+  const buf = await bin; if (start < FILM.home) { place0(buf.slice(0)); word.fig.star(0, a0, 0); E.prelude = prelude?.({ n, seat: a0.slice(0, 3), pointer: E.pointer }); } worker.postMessage({ kind: 'init', n, bin: buf, start, opening: start < FILM.home }, [buf]);
+  const waitReady = start < FILM.home ? null : new Promise((ok) => { const id = setInterval(() => { if (ready) { clearInterval(id); ok(); } }, 8); broken.catch(() => clearInterval(id)); });
+  size(); camera(0.016); await Promise.race([build(), broken.then(() => 0)]); if (waitReady) await Promise.race([waitReady.then(() => E.place(start)), broken]); cam.cut(); E.broken = broken; /* fails when the worker or a late program does */ return E;
 }
 export { FILM };

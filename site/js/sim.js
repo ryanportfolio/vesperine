@@ -1,25 +1,43 @@
 // Worker: flies the evening. Gets one message per drawn frame, sends back one buffer of machines plus the live readings.
 import { createFlight } from './flight.js';
-import { createShow, fieldGrid, unpack, word, COME, smooth, FILM, SPAN, tempoAt, tripAt, filmOf, hushAt } from './show.js';
-import { build as buildGeese } from './parts/geese.js';
-import { build as buildWhale, SECONDS as BREACH, LANDS } from './parts/whale.js';
-import { build as buildSeed, windAt, feltAt, WIND, SECONDS } from './parts/seedhead.js';
+import { createShow, fieldGrid, unpack, word, COME, STAGE, smooth, FILM, SPAN, tempoAt, tripAt, filmOf, hushAt } from './show.js';
+import { buildSteps as geeseSteps } from './parts/geese.js';
+import { buildSteps as whaleSteps, SECONDS as BREACH, LANDS } from './parts/whale.js';
+import { buildSteps as seedSteps, windAt, feltAt, WIND, SECONDS } from './parts/seedhead.js';
 import { STRIDE } from './layout.js';
 
-let n = 0, flight, show, pads, lamp, hue, slip, slipK = 0, eye = [0, 3, 8], stat = { lean: 0, drift: 0, fast: 0 }, tick = 0;
+let n = 0, flight, show, pads, lamp, hue, slip, slipK = 0, beat = 0, eye = [0, 3, 8], stat = { lean: 0, drift: 0, fast: 0 }, tick = 0, placed = false, warmTimer = 0;
 
 self.onmessage = ({ data: m }) => {
   if (m.kind === 'init') {
-    n = m.n; pads = fieldGrid(n); flight = createFlight(n, { leg: 0.038 }); const bin = unpack(m.bin, n);
-    const figures = { name: word(bin, n), geese: buildGeese(n, 1), whale: buildWhale(n, 1), seedhead: buildSeed(n, 1) }; figures.name.make?.();
-    show = createShow(n, flight, { figures, perms: bin.perms, delays: bin.delays, pads }); lamp = new Float32Array(n); hue = new Float32Array(n * 3); slip = new Float32Array(n * 3); place(m.start);
-    self.postMessage({ kind: 'ready', hero: pads.hero }); return;
+    clearTimeout(warmTimer); n = m.n; pads = fieldGrid(n); flight = createFlight(n, { leg: 0.038 }); const bin = unpack(m.bin, n);
+    // Build only the opening word right away so ready arrives in ~15 ms; the other three figures warm up in short slices between frames, or finish on demand if jumped to first.
+    const lazy = { geese: { it: null, v: null, mk: () => geeseSteps(n, 1) }, whale: { it: null, v: null, mk: () => whaleSteps(n, 1) }, seedhead: { it: null, v: null, mk: () => seedSteps(n, 1) } };
+    const finish = (k) => { const e = lazy[k]; if (e.v) return e.v; const it = (e.it ||= e.mk()); let r = it.next(); while (!r.done) r = it.next(); e.it = null; return (e.v = r.value); };
+    const figures = { name: word(bin, n), get geese() { return finish('geese'); }, get whale() { return finish('whale'); }, get seedhead() { return finish('seedhead'); } }; figures.name.make?.();
+    show = createShow(n, flight, { figures, perms: bin.perms, delays: bin.delays, pads }); lamp = new Float32Array(n); hue = new Float32Array(n * 3); slip = new Float32Array(n * 3);
+    if (m.opening) { placed = false; show.settle(0); show.clock = m.start; } else { placed = true; place(m.start); }
+    self.postMessage({ kind: 'ready', hero: pads.hero });
+    const order = ['geese', 'whale', 'seedhead'];
+    const scheduleWarm = (ms) => { warmTimer = setTimeout(warm, ms); warmTimer?.unref?.(); };
+    const warm = () => {
+      for (const k of order) {
+        const e = lazy[k]; if (e.v) continue;
+        const r = (e.it ||= e.mk()).next();
+        if (r.done) { e.v = r.value; e.it = null; }
+        scheduleWarm(14); return;
+      }
+    };
+    if (typeof setTimeout === 'function') scheduleWarm(60);
+    return;
   }
-  if (m.kind === 'place') { eye = m.eye || eye; place(m.film, undefined, m.run); const inst = new Float32Array(n * STRIDE); pack(inst, 0); self.postMessage({ kind: 'frame', inst, now: now(), still: true }, [inst.buffer]); return; }
+  if (m.kind === 'place') { eye = m.eye || eye; placed = true; place(m.film, undefined, m.run); const inst = new Float32Array(n * STRIDE); pack(inst, 0); self.postMessage({ kind: 'frame', inst, now: now(), still: true }, [inst.buffer]); return; }
   // The page has drawn the opening so far. Get everyone up to speed for the moment born, a little ahead; slip: what wind and weight have moved them off the page's picture by then, let go within a second.
-  if (m.kind === 'born') { eye = m.eye; show.idle = m.born - 40 / 60; place(show.clock, m.born * COME.rate - 40 / 60); show.rate = COME.rate; flight.yaw[pads.hero] = 0; for (let i = 0; i < n * 3; i++) slip[i] = flight.T[i] - flight.P[i]; slipK = 1; self.postMessage({ kind: 'born' }); return; }
+  if (m.kind === 'born') { eye = m.eye; placed = true; show.idle = m.born - 40 / 60 / COME.rate; place(show.clock, m.born * COME.rate - 40 / 60); show.rate = beat = COME.rate; flight.yaw[pads.hero] = 0; for (let i = 0; i < n * 3; i++) slip[i] = flight.T[i] - flight.P[i]; slipK = 1; self.postMessage({ kind: 'born' }); return; }
   if (m.kind === 'step') {
+    if (!placed) { placed = true; place(show.clock); }
     const a = performance.now(); eye = m.eye; still += m.dt; show.back = still > 0.3 ? 1.2 * smooth(blown / 0.6) : 0; const life = show.tick(m.dt, come() < 1 ? Math.min(m.want, FILM.home - 1) : m.want); // nothing leaves before the name can be read
+    if (m.dt > 1e-4) { const r = life / m.dt; if (beat && show.name === 'name' && Math.abs(r / beat - 1) > 1e-3) flight.scale(beat / r); beat = r; } // the clock of the flight changes its speed, the picture does not
     air(); gust(m); show.goals(show.clock, eye); wake(m); flight.aim(life); fly(life);
     if (m.near > 0.02) dim(m.beside, m.near); if (m.near > 0.02 && !flight.landed[m.beside]) show.gain[m.beside] = Math.max(show.gain[m.beside], 0.85 * m.near); if (m.ride >= 0) { dim(m.ride, m.close); company(m.ride, m.close * (1 - alone(show.clock))); } // the machine the camera flies beside keeps its lamp on, as the followed one does
     pack(m.inst, m.dt); if (tick++ % 5 === 0) survey(); self.postMessage({ kind: 'frame', inst: m.inst, now: now(performance.now() - a) }, [m.inst.buffer]);
@@ -28,7 +46,7 @@ self.onmessage = ({ data: m }) => {
 
 // The amber lamp is brighter the farther away the path's camera is (show.js); beside the lens it is a lamp like any other.
 const dim = (who, k) => { const g = show.gain; if (who === pads.hero && g[who] > 1) g[who] += (1 - g[who]) * k; };
-const fly = (life) => flight.fly(life, show.rate > 9 ? 1 / 14 : show.rate > 2.2 ? 1 / 20 : 1 / 60);
+const fly = (life) => flight.fly(life, show.rate > 9 ? 1 / 14 : show.rate > 2.2 ? 1 / 20 : show.name === 'name' && show.rate > 1.3 ? 1 / 30 : 1 / 60);
 // In the blackout nobody else shines, not even round a followed machine.
 const alone = (f) => smooth((f - FILM.down + 0.5) / 1.5) * (1 - smooth((f - FILM.down - 13) / 2));
 // The machine someone rides with keeps its lamp on wherever it is, and so do the ones around it while the camera is close.
@@ -40,8 +58,8 @@ function now(ms = 0) { const h = pads.hero * 3, fell = since(), hit = fell > 0 &
 // Put the show at a film second. age: the name is still on its way. run: { to, v }, it arrives there at cruising speed, after a short flight that nobody sees; without it every machine is on station, already leaning into the wind of the moment.
 function place(film, age, run) {
   slipK = 0;
-  show.settle(age); show.v = show.pull = run ? run.v : 0; show.rate = run ? tempoAt(film) : 1; show.clock = run ? filmOf(tripAt(film) - run.v * 0.8) : film; show.goals(show.clock, eye); flight.place(); air();
-  for (let k = 0; k < 40; k++) { let life = 1 / 60; if (run) life = show.tick(0.02, run.to); else { show.idle += life; show.figures.name.age += life; } show.goals(show.clock, eye); flight.aim(life, k < 1); if (k === 1) { P0(); flight.match(); } fly(life); } lamp.set(show.gain); hue.set(show.tone); survey();
+  show.settle(age); show.v = show.pull = run ? run.v : 0; const named = !run && film < FILM.home, slow = named ? (age != null ? COME.rate : STAGE) : 1; show.rate = run ? tempoAt(film) : named ? STAGE : 1; beat = named ? STAGE : 0; show.pace = named ? 1 : 1.6; show.clock = run ? filmOf(tripAt(film) - run.v * 0.8) : film; show.goals(show.clock, eye); flight.place(); air();
+  for (let k = 0; k < 40; k++) { let life = 1 / 60; if (run) life = show.tick(0.02, run.to); else { show.idle += life / slow; show.figures.name.age += life; } show.goals(show.clock, eye); flight.aim(life, k < 1); if (k === 1) { P0(); flight.match(); } fly(life); } lamp.set(show.gain); hue.set(show.tone); survey();
 }
 const P0 = () => flight.P.set(flight.T);
 // The evening's wind: a light breeze, and in the Wind section the same gust the seedhead feels.
@@ -56,9 +74,11 @@ function air() {
 // Behind the hand the air rolls up in swirls that turn left and right by turns, as behind anything that is pulled through air: neighbours go the same way, so the tear has a shape.
 const SWIRL = 21; // radians per screen height along the stroke
 const BLAST = { near: 3.5, far: 0.31, top: 120 }; // m/s of air at the lens, per metre of distance, at most
-let lastX = 0, lastY = 0, lastOn = false, blown = 0, still = 9; // blown: the visitor's own gust, as mean wind over the whole figure; a reading that falls back slowly, like an anemometer's
+let lastX = 0, lastY = 0, lastOn = false, blown = 0, still = 9, pushHot = 0; // blown: the visitor's own gust, as mean wind over the whole figure; a reading that falls back slowly, like an anemometer's
 function gust({ dt, p, vp, right, up, asp }) {
-  const { push, shock, P, landed } = flight, fade = Math.exp(-dt * 11); blown *= Math.exp(-dt * 0.9); for (let i = 0; i < n * 3; i++) push[i] *= fade; if (!p) { lastOn = false; return; }
+  const { push, shock, P, landed } = flight, fade = Math.exp(-dt * 11); blown *= Math.exp(-dt * 0.9);
+  if (pushHot > 1e-4) { pushHot *= fade; if (pushHot <= 1e-4) { push.fill(0); pushHot = 0; } else for (let i = 0; i < n * 3; i++) push[i] *= fade; }
+  if (!p) { lastOn = false; return; }
   const px = lastOn ? lastX : p.x, py = lastOn ? lastY : p.y; lastX = p.x; lastY = p.y; lastOn = true;
   const sp = Math.hypot(p.vx, p.vy); if (sp < 0.16) return; const reach = p.reach || (asp < 1 ? 0.075 : 0.135), k = smooth((sp - 0.16) / 1.05) * (p.soft || 1), ux = p.vx / sp, uy = -p.vy / sp, V = vp;
   const ax = (px * 2 - 1) * asp * 0.5, ay = (1 - py * 2) * 0.5, bx = (p.x * 2 - 1) * asp * 0.5 - ax, by = (1 - p.y * 2) * 0.5 - ay, bb = bx * bx + by * by + 1e-9;
@@ -67,7 +87,7 @@ function gust({ dt, p, vp, right, up, asp }) {
     const sx = ((V[0] * x + V[4] * y + V[8] * z + V[12]) / c) * asp * 0.5 - ax, sy = ((V[1] * x + V[5] * y + V[9] * z + V[13]) / c) * 0.5 - ay, on = Math.max(0, Math.min(1, (sx * bx + sy * by) / bb)), dx = sx - bx * on, dy = sy - by * on, r1 = ((i * 7919) % 101) / 101, wide = reach * (0.82 + 0.28 * r1), d2 = (dx * dx + dy * dy) / (wide * wide); if (d2 > 1) continue;
     const g = (1 - d2) * (1 - d2 * 0.35) * k, r2 = ((i * 3571) % 89) / 89 - 0.5, a = Math.min(BLAST.top, BLAST.near + c * BLAST.far) * (asp < 1 ? 0.6 : 1) * g * (0.8 + 0.4 * r1), side = (dy * ux - dx * uy) / wide, s = ((sx + ax) * ux + (sy + ay) * uy) * SWIRL * (asp < 1 ? 1.8 : 1); // side: how far off the stroke it is, and on which side
     const go = 0.95 + 0.5 * Math.sin(s) * side + 0.25 * Math.sin(s * 0.5 + 1), out = 0.95 * Math.cos(s) + 0.45 * side + r2 * 0.3, ox = ux * go - uy * out, oy = uy * go + ux * out;
-    if (g > shock[i] * 0.8) { push[j] = (right[0] * ox + up[0] * oy) * a; push[j + 1] = (right[1] * ox + up[1] * oy) * a; push[j + 2] = (right[2] * ox + up[2] * oy) * a + r2 * a * 0.5; } shock[i] = Math.max(shock[i], Math.min(1, g * 1.6)); sum += a;
+    if (g > shock[i] * 0.8) { push[j] = (right[0] * ox + up[0] * oy) * a; push[j + 1] = (right[1] * ox + up[1] * oy) * a; push[j + 2] = (right[2] * ox + up[2] * oy) * a + r2 * a * 0.5; if (a > pushHot) pushHot = a; } shock[i] = Math.max(shock[i], Math.min(1, g * 1.6)); sum += a;
   }
   blown = Math.max(blown, sum / n); if (sum > n * 0.05) still = 0; // seconds since the last stroke that moved anything: after 0.3 the flock flies back at up to 2.2 times life
 }
@@ -91,13 +111,19 @@ function wake({ dt, p, vp: V, asp, flare: go }) {
     if (k > 0.07) { g[i] = Math.max(g[i], k * 0.85); if (k > 0.25) flight.arm[i] = 1; }
   }
 }
+const SPIN_LUT = new Float32Array(257); for (let i = 0; i <= 256; i++) SPIN_LUT[i] = 36 * Math.pow(i / 256, 0.8);
 let lit = 0;
 function pack(o, dt) {
-  const { P, V, A, yaw, spin, phase, left } = flight, { gain, tone } = show, kl = dt > 0 ? 1 - Math.exp(-dt / 0.11) : 0, kc = dt > 0 ? 1 - Math.exp(-dt / 0.3) : 0, first = show.name === 'name' && show.figures.name.age < COME.end; lit = 0; slipK = slipK < 0.002 ? 0 : slipK * Math.exp(-dt / 0.35); // first: in the opening colour and light follow at once
+  const { P, V, A, yaw, spin, phase, left, shock } = flight, { gain, tone } = show, kl = dt > 0 ? 1 - Math.exp(-dt / 0.11) : 0, kc = dt > 0 ? 1 - Math.exp(-dt / (show.name === 'lift' ? 0.07 : 0.3)) : 0, first = show.name === 'name' && show.figures.name.age < COME.end; lit = 0; slipK = slipK < 0.002 ? 0 : slipK * Math.exp(-dt / 0.35); // first: in the opening colour and light follow at once
+  const hasSlip = slipK > 0;
   for (let i = 0, j = 0, q = 0; i < n; i++, j += 3, q += STRIDE) {
     if (first) { lamp[i] = gain[i]; hue[j] = tone[j]; hue[j + 1] = tone[j + 1]; hue[j + 2] = tone[j + 2]; } else { lamp[i] += (gain[i] - lamp[i]) * kl; hue[j] += (tone[j] - hue[j]) * kc; hue[j + 1] += (tone[j + 1] - hue[j + 1]) * kc; hue[j + 2] += (tone[j + 2] - hue[j + 2]) * kc; } if (lamp[i] > 0.04) lit++;
-    phase[i] = (phase[i] + 36 * Math.pow(Math.min(1, spin[i] * 0.85), 0.8) * dt) % 62.8318; const ax = A[j], ay = A[j + 1] + 9.81, az = A[j + 2], l = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
-    o[q] = P[j] + V[j] * left + slip[j] * slipK; o[q + 1] = P[j + 1] + V[j + 1] * left + slip[j + 1] * slipK; o[q + 2] = P[j + 2] + V[j + 2] * left + slip[j + 2] * slipK; o[q + 3] = lamp[i] * (1 + 1.3 * flight.shock[i]); o[q + 4] = ax * l; o[q + 5] = az * l; o[q + 6] = yaw[i]; o[q + 7] = Math.min(1, spin[i] * 0.85);
+    const sp = spin[i] * 0.85, sc = sp <= 0 ? 0 : sp >= 1 ? 1 : sp;
+    if (sc > 0) { const p = phase[i] + SPIN_LUT[(sc * 256 + 0.5) | 0] * dt; phase[i] = p >= 62.8318 ? p - 62.8318 : p; }
+    const ax = A[j], ay = A[j + 1] + 9.81, az = A[j + 2], l = 1 / Math.sqrt(ax * ax + ay * ay + az * az);
+    if (hasSlip) { o[q] = P[j] + V[j] * left + slip[j] * slipK; o[q + 1] = P[j + 1] + V[j + 1] * left + slip[j + 1] * slipK; o[q + 2] = P[j + 2] + V[j + 2] * left + slip[j + 2] * slipK; }
+    else { o[q] = P[j] + V[j] * left; o[q + 1] = P[j + 1] + V[j + 1] * left; o[q + 2] = P[j + 2] + V[j + 2] * left; }
+    o[q + 3] = lamp[i] * (1 + 1.3 * shock[i]); o[q + 4] = ax * l; o[q + 5] = az * l; o[q + 6] = yaw[i]; o[q + 7] = sc;
     o[q + 8] = hue[j]; o[q + 9] = hue[j + 1]; o[q + 10] = hue[j + 2]; o[q + 11] = phase[i]; o[q + 12] = V[j]; o[q + 13] = V[j + 1]; o[q + 14] = V[j + 2]; o[q + 15] = i;
   }
 }

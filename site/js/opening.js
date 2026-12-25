@@ -8,7 +8,7 @@ const TAU = Math.PI * 2, RAD = Math.PI / 180, GOLDEN = Math.PI * (3 - Math.sqrt(
 // Age is flight seconds since first light; the opening runs at rate times life. read: the name can be read from here on.
 const RATE = 4, sec = (s) => s * RATE;
 // Seconds on the visitor's clock. [begin, length]
-const BEAT = { spark: 2.5, open: [2.5, 1.9], ember: 3.95, gather: [4, 2.7], run: [6.8, 3.1], write: [8.5, 2.1], ring: [4.6, 6.2], end: 11.1 };
+const BEAT = { spark: 2.5, open: [2.5, 1.9], ember: 3.95, gather: [4, 2.7], run: [6.8, 3.1], write: [8.5, 2.1], join: [4.7, 3.6], end: 11.1 };
 export const COME = { rate: RATE, end: sec(BEAT.end), read: sec(BEAT.end - 0.3) };
 
 const EYE = [0, 3.7, 4.5]; // where the visitor stands. The amber lamp's way is laid out as seen from here: a direction in the picture and a distance
@@ -34,7 +34,7 @@ export const starLamp = (age) => { const s = age / RATE; return smooth((s - 0.04
 export function view(age, tall, o) { const s = age / RATE, k = s >= BEAT.end ? 0 : smoother((s - 0.7) / 2.3) * (1 - smoother((s - 7.1) / 3.6)); o[0] = (tall ? 0.03 : 0.085) * k; o[1] = (tall ? 0 : 1.5) * k; return o; }
 
 // Pairs two sets of points so that ways are short and seldom cross: both are halved along their longest side, again and again.
-function pair(A, B, n) {
+export function pair(A, B, n) {
   const a = new Uint16Array(n), b = new Uint16Array(n), key = new Float64Array(n), map = new Uint16Array(n); for (let i = 0; i < n; i++) a[i] = b[i] = i;
   const order = (I, X, lo, hi, c) => { for (let i = lo; i < hi; i++) key[i] = Math.round((X[I[i] * 3 + c] + 1000) * 256) * 8192 + I[i]; key.subarray(lo, hi).sort(); for (let i = lo; i < hi; i++) I[i] = key[i] % 8192; };
   (function cut(lo, hi) {
@@ -44,17 +44,17 @@ function pair(A, B, n) {
   for (let i = 0; i < n; i++) map[b[i]] = a[i]; return map; // for each point of B its point of A
 }
 
-// n machines, the first nw of them write the word (rest), the others fly the ring; ringAt(i, P, o) is where ring machine i will be when the opening ends. hero: the slot of the amber lamp
+// n machines, the first nw of them write the word (rest), the others fly round it (flock.js); loose() says where they are when the embers join them. hero: the slot of the amber lamp
 // Until shortly before the flower opens only the amber lamp is lit, so the page starts with that alone; the worker makes the rest beforehand (make).
 export function createOpening(o) {
-  const { n, rest, tint, hero } = o, last = tint.slice(), star = starPath([rest[hero * 3], rest[hero * 3 + 1], rest[hero * 3 + 2]]); let full = null, touched = false;
+  const { n, nw, rest, tint, hero } = o, last = tint.slice(), star = starPath([rest[hero * 3], rest[hero * 3 + 1], rest[hero * 3 + 2]]); let full = null, touched = false;
   const make = () => (full ||= build(o, last, star));
   return { star, make, pose(age, P, G) {
-    if (age >= COME.end) { if (touched) { tint.set(last); touched = false; } return; } if (full || age > sec(BEAT.spark - 0.3)) { touched = true; make()(age, P, G); return; }
+    if (age >= COME.end) { if (touched) { for (let j = 0; j < nw * 3; j++) tint[j] = last[j]; touched = false; } return; } if (full || age > sec(BEAT.spark - 0.3)) { touched = true; make()(age, P, G); return; }
     for (let i = 0, j = 0; i < n; i++, j += 3) { P[j] = BURST[0]; P[j + 1] = BURST[1]; P[j + 2] = BURST[2]; G[i] = 0; } star(age, P, hero * 3);
   } };
 }
-function build({ n, nw, rest, tint, hero, ringAt }, last, star) {
+function build({ n, nw, rest, tint, hero, loose }, last, star) {
   const small = n < 3000, mAt = MOON.at[0] * (small ? 0.7 : 1);
   // --- the moon's outline and the ribbon it runs out into are one tube round a line: N pieces, each with a direction, a length, a half width and a half depth
   const N = 120, thM = new Float64Array(N + 1), thR = new Float64Array(N + 1), slM = new Float64Array(N + 1), slR = new Float64Array(N + 1), wM = new Float64Array(N + 1), wR = new Float64Array(N + 1), th = new Float64Array(N + 1), X = new Float64Array(N + 1), Y = new Float64Array(N + 1), W = new Float64Array(N + 1), D = new Float64Array(N + 1), Q = new Float64Array(N + 1);
@@ -92,25 +92,25 @@ function build({ n, nw, rest, tint, hero, ringAt }, last, star) {
     const foot = 0.22, wide = (s) => 4.6 * long * Math.pow(Math.sin(Math.PI * Math.pow(s, 1.25)), 0.8), sum = [0]; for (let q = 1; q <= 200; q++) sum[q] = sum[q - 1] + wide(foot + ((1 - foot) * (q - 0.5)) / 200) + 0.35;
     for (let j = 0, q = 0; j < c; j++, i++) { while (sum[q + 1] < (sum[200] * (j + 0.5)) / c) q++; const s = foot + ((1 - foot) * (q + 0.5)) / 200, w = wide(s) + 0.3, g = j * GOLDEN, l = size * long * s, u = Math.cos(g) * w, v = Math.sin(g) * w * 0.55; E[i * 3] = dx * l; E[i * 3 + 1] = dy * l; E[i * 3 + 2] = dz * l; B[i * 3] = sx * u + tx * v; B[i * 3 + 1] = sy * u + ty * v; B[i * 3 + 2] = tz * v; F[i] = s; H[i] = tier; K[i] = 0.2 * hash(p + 40) + (tier === 3 ? 0 : 0.04); }
   } }); }
-  // Tips fall as embers and become the ring; the rest gathers into the moon. who[slot] is the machine's place in the flower.
+  // Tips fall as embers and are gathered up by the flock; the rest gathers into the moon. who[slot] is the machine's place in the flower.
   const way = (x, y) => { const a = Math.atan2(y, x) - open; return a < 0 ? a + TAU : a; }; // the angle from where the moon is open
   const who = new Uint16Array(n); {
     const by = Array.from({ length: n }, (_, i) => i).sort((a, b) => F[a] - (H[a] === 3 ? 0.5 : 0) - F[b] + (H[b] === 3 ? 0.5 : 0) || a - b), A = new Float32Array(n * 3), T = new Float32Array(n * 3); tube(sec(5.6)); // The flower tears open where the moon is open, and both ends close round into the horns: by the angle round the middle, then from the inside out, then from back to front.
     const a = by.slice(0, nw).sort((p, q) => way(E[p * 3], E[p * 3 + 1]) - way(E[q * 3], E[q * 3 + 1])), b = rank.slice().sort((p, q) => U[p] - U[q]), r = (p) => Math.hypot(E[p * 3], E[p * 3 + 1]); for (let i = 0; i < nw; i += 64) { const f = a.slice(i, i + 64).sort((p, q) => r(p) - r(q)), g = b.slice(i, i + 64).sort((p, q) => C[q] - C[p]); for (let k = 0; k < f.length; k += 8) { const x = f.slice(k, k + 8).sort((p, q) => E[p * 3 + 2] - E[q * 3 + 2]), y = g.slice(k, k + 8).sort((p, q) => S[p] - S[q]); x.forEach((v, j) => { who[y[j]] = v; }); } }
-    const m = n - nw; for (let i = 0; i < m; i++) { const b = by[nw + i] * 3; for (let c = 0; c < 3; c++) A[i * 3 + c] = (E[b + c] + BURST[c]) * (c === 1 ? 0.5 : 1); ringAt(nw + i, T, i * 3); } const m2 = pair(A, T, m); for (let i = 0; i < m; i++) who[nw + i] = by[nw + m2[i]];
+    const m = n - nw; for (let i = 0; i < m; i++) { const b = by[nw + i] * 3; for (let c = 0; c < 3; c++) A[i * 3 + c] = (E[b + c] + BURST[c]) * (c === 1 ? 0.5 : 1); } T.set(loose().subarray(nw * 3)); const m2 = pair(A, T, m); for (let i = 0; i < m; i++) who[nw + i] = by[nw + m2[i]];
   }
   const col = new Float64Array(3);
-  // P, G: the word and the ring as they fly at this moment; the opening puts its own picture over them until each machine is there
+  // P, G: the word and the flock as they fly at this moment; the opening puts its own picture over them until each machine is there
   return function pose(age, P, G) {
-    const s = age / RATE, [o0, oL] = BEAT.open, bloom = clamp((s - o0) / oL), out = 0.78 + 0.22 * (1 - (1 - bloom) ** 3), front = 1.4 * (1 - Math.pow(1 - clamp((s - o0) / 1.5), 1.7)), hang = Math.max(0, s - o0 - 0.5), [g0, gL] = BEAT.gather, [w0, wL] = BEAT.write, [r0, rL] = BEAT.ring; if (s > g0 - 0.1) tube(age);
+    const s = age / RATE, [o0, oL] = BEAT.open, bloom = clamp((s - o0) / oL), out = 0.78 + 0.22 * (1 - (1 - bloom) ** 3), front = 1.4 * (1 - Math.pow(1 - clamp((s - o0) / 1.5), 1.7)), hang = Math.max(0, s - o0 - 0.5), [g0, gL] = BEAT.gather, [w0, wL] = BEAT.write, [r0, rL] = BEAT.join; if (s > g0 - 0.1) tube(age);
     for (let i = 0, j = 0; i < n; i++, j += 3) {
       if (i === hero) { star(age, P, j); tint[j] = last[j]; tint[j + 1] = last[j + 1]; tint[j + 2] = last[j + 2]; G[i] = 1; continue; }
       const b = who[i], h = hash(i), f = F[b], word = i < nw; let x = 0, y = 0, z = 0, g = 0, e = 1;
-      if (word) { e = ease((s - g0 - 0.25 * h) / (gL - 0.25), 0.42); } else e = ease((s - r0 - 0.4 * h) / (rL - 0.4), 0.26);
+      if (word) { e = ease((s - g0 - 0.25 * h) / (gL - 0.25), 0.42); } else e = ease((s - r0 - (rL - 2.6) * h) / 2.6, 0.36); const fr = tint[j], fg = tint[j + 1], fb = tint[j + 2], fl = G[i]; // the flock's own light, written just before
       if (e < 1) { // the flower
         const q = b * 3, fall = 9 * f * f * smooth(hang / 2.2) + 2.2 * hang * f; x = BURST[0] + E[q] * out + B[q]; y = BURST[1] + E[q + 1] * out + B[q + 1] - fall; z = BURST[2] + E[q + 2] * out + B[q + 2] - 9 * smooth((s - o0) / 3);
-        const d = (front - f - K[b] * smooth(f * 1.5)) / 0.1, t = smooth(d); g = t * (0.62 + 1.9 * Math.exp(-0.5 * (d - 1) * (d - 1)) * (bloom < 1 ? 1 : 0)) * (0.8 + 0.4 * h); if (f < 0.55) mix3(GOLD, ROSE, smooth((f - 0.2) / 0.28), col, 0); else mix3(ROSE, VIOLET, smooth((f - 0.58) / 0.36), col, 0); if (H[b] === 3) mix3(GOLD, ROSE, 0.6 * smooth((f - 0.4) / 0.6), col, 0);
-        if (!word) { const k = smooth((s - BEAT.ember - 0.5 * h) / 0.5), c = Math.max(0, s - BEAT.ember - 0.5 * h); y -= 11 * c * smooth(c); y = 8 + (y - 8 + Math.sqrt((y - 8) * (y - 8) + 40)) / 2; for (let c = 0; c < 3; c++) col[c] += (GOLD[c] - col[c]) * k; g *= (1 - smooth((c - 0.25) / 1.1)) * (1 - 0.4 * k * (0.5 + 0.5 * Math.sin(s * 17 + h * 90))); }
+        const d = (front - f - K[b] * smooth(f * 1.5)) / 0.1, t = smooth(d); g = t * (0.62 + 1.9 * Math.exp(-0.5 * (d - 1) * (d - 1)) * (1 - smooth((s - o0 - oL + 0.7) / 0.7))) * (0.8 + 0.4 * h); if (f < 0.55) mix3(GOLD, ROSE, smooth((f - 0.2) / 0.28), col, 0); else mix3(ROSE, VIOLET, smooth((f - 0.58) / 0.36), col, 0); if (H[b] === 3) mix3(GOLD, ROSE, 0.6 * smooth((f - 0.4) / 0.6), col, 0);
+        if (!word) { const k = smooth((s - BEAT.ember - 0.5 * h) / 0.5), c = Math.max(0, s - BEAT.ember - 0.5 * h); y -= 11 * c * smooth(c); y = 8 + (y - 8 + Math.sqrt((y - 8) * (y - 8) + 40)) / 2; for (let c = 0; c < 3; c++) col[c] += (GOLD[c] - col[c]) * k; g *= (1 - 0.8 * smooth((c - 0.25) / 1.1)) * (1 - 0.4 * k * (0.5 + 0.5 * Math.sin(s * 17 + h * 90))); }
         tint[j] = col[0]; tint[j + 1] = col[1]; tint[j + 2] = col[2];
       }
       if (word) {
@@ -119,7 +119,7 @@ function build({ n, nw, rest, tint, hero, ringAt }, last, star) {
           if (u < 0.5) mix3(BLUE, VIOLET, u * 1.7, col, 0); else mix3(VIOLET, ROSE, smooth((u - 0.45) / 0.45), col, 0); mix3(PALE, col, smooth(q * 1.6 - 0.25), col, 0); if (e < 1) { const fx = x - BURST[0], fy = y - BURST[1], mx = spot.x - mAt, my = spot.y - MOON.at[1], a0 = way(E[b * 3], E[b * 3 + 1]), a1 = way(mx, my), f0 = Math.atan2(fy, fx) - open - a0, a = open + a0 + (f0 - TAU * Math.round(f0 / TAU)) * (1 - e) + (a1 - a0) * e, r0 = Math.hypot(fx, fy), r = r0 + (Math.hypot(mx, my) - r0) * e; x = BURST[0] + (mAt - BURST[0]) * e + Math.cos(a) * r; y = BURST[1] + (MOON.at[1] - BURST[1]) * e + Math.sin(a) * r; z += (spot.z - z) * e; } else { x = spot.x; y = spot.y; z = spot.z; } g += (g1 - g) * smooth(e * 1.3 - 0.3); const k = smooth((e - 0.35) / 0.5); for (let c = 0; c < 3; c++) tint[j + c] = e >= 1 ? col[c] : tint[j + c] + (col[c] - tint[j + c]) * k;
           const v = ease((s - w0 - (wL - 1.6) * u - 0.1 * h) / 1.5, 0.42); if (v > 0) { x += (P[j] - x) * v; y += (P[j + 1] - y) * v; z += (P[j + 2] - z) * v; g += (G[i] - g) * v + 0.9 * 4 * v * (1 - v); const k = smooth(v * 1.15); for (let c = 0; c < 3; c++) tint[j + c] += (last[j + c] - tint[j + c]) * k; }
         }
-      } else if (e > 0) { x += (P[j] - x) * e; y += (P[j + 1] - y) * e; z += (P[j + 2] - z) * e; const k = smooth((s - 8.3 - 1.8 * h) / 0.7); if (k > 0 || g < 0.01) { tint[j] = last[j]; tint[j + 1] = last[j + 1]; tint[j + 2] = last[j + 2]; g = G[i] * k; } }
+      } else if (e > 0) { x += (P[j] - x) * e; y += (P[j + 1] - y) * e; z += (P[j + 2] - z) * e; const k = smooth((e - 0.45) / 0.5); if (e >= 1) { tint[j] = fr; tint[j + 1] = fg; tint[j + 2] = fb; } else { tint[j] += (fr - tint[j]) * k; tint[j + 1] += (fg - tint[j + 1]) * k; tint[j + 2] += (fb - tint[j + 2]) * k; } g += (fl * (0.45 + 0.55 * smooth((s - 7) / 3)) - g) * k; } // low light until the moon has gone
       P[j] = x; P[j + 1] = y; P[j + 2] = z; G[i] = g;
     }
   };

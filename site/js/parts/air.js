@@ -9,11 +9,16 @@ const vec3 DUSK_DIR=normalize(vec3(-.42,-.09,-1.)); // the sun is already below 
 vec3 skyRadiance(vec3 d){
   float h=max(d.y,0.);
   float a=.5+.5*dot(normalize(d.xz+vec2(1e-5)),normalize(DUSK_DIR.xz)); float a2=a*a;
-  vec3 c=vec3(.0024,.0050,.0150)+vec3(.0056,.0168,.0440)*exp(-h*3.); c*=1.-.62*uHour;            // night coming down from above
-  c+=vec3(.016,.050,.076)*exp(-h*7.)*(.25+.75*a2)*(1.-.86*uHour);                               // the last blue
-  c*=1.-.80*exp(-h*15.)*a2*a2*(1.-uHour);                                                   // the long path near the ground keeps no blue
-  float late=1.-uHour; c+=(vec3(.042,.029,.029)*exp(-h*9.)*a2*a2*a*late+vec3(.370,.150,.042)*exp(-h*mix(19.,34.,uHour))*a2*a2*a2*late)*(.03+.97*late); // the band that is dying
-  c+=vec3(.026,.019,.015)*exp(-h*13.)*uHour; // the city's glow in the haze
+  float e1=exp(-h),e2=e1*e1,e3=e2*e1,e6=e3*e3,e7=e6*e1,e9=e6*e3,e13=e9*e3*e1,e15=e9*e6;
+  vec3 c=vec3(.0024,.0050,.0150)+vec3(.0056,.0168,.0440)*e3; c*=1.-.62*uHour;                  // night coming down from above
+  c+=vec3(.016,.050,.076)*e7*(.25+.75*a2)*(1.-.86*uHour);                                     // the last blue
+  float late=1.-uHour;
+  if(late>.001){
+    float a4=a2*a2; c*=1.-.80*e15*a4*late;                                                    // the long path near the ground keeps no blue
+    float eB=uHour<.001?e15*e3*e1:exp(-h*(19.+15.*uHour));
+    c+=(vec3(.042,.029,.029)*e9*a4*a+vec3(.370,.150,.042)*eB*a4*a2)*late*(.03+.97*late);      // the band that is dying
+  }
+  if(uHour>.001) c+=vec3(.026,.019,.015)*e13*uHour;                                           // the city's glow in the haze
   return c;
 }
 // Damp air: light from distance t (metres) toward direction d is absorbed and replaced by a little horizon light.

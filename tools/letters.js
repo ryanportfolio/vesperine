@@ -1,6 +1,6 @@
-// A word as places in the air, one for each drone. The font must be loaded first: await document.fonts.load('400 40px "Mona"').
+// A word as places in the air, one for each drone. The font must be loaded first: await document.fonts.load('400 40px "Mea Culpa"').
 //
-//   const word = buildText('Vesperine', { font: 'Mona', weight: 320, n: 2703, width: 250, center: [0, 74, -300] });
+//   const word = buildText('Vesperine', { font: 'Mea Culpa', n: 2703, width: 215, center: [0, 78, -300] });
 //   word.rest: x, y, z of every light in metres; word.kind: 0 outline, 1 hairline, 2 fill. '\n' in the text starts a new line.
 //
 // How the lights are placed:

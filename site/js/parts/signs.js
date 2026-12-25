@@ -53,12 +53,12 @@ function rotors(color, dpr) { // four rotor discs, drawn for a machine at height
 
 /* ------------------------------------------------------------------ one driver for every sign */
 const signs = new Set(), still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }, forced = typeof matchMedia === 'function' ? matchMedia('(forced-colors: active)') : { matches: false };
-let mode = 'own', raf = 0, timer = 0, last = -1, styled = false, seer = null, sizer = null;
+let mode = 'own', onWake = null, raf = 0, timer = 0, last = -1, styled = false, seer = null, sizer = null;
 const byEl = new Map();
 export const stats = { ms: 0, frames: 0, drawn: 0 };
 
 /** 'own' (default): signs run themselves and sleep when nothing moves. 'page': call tick(now) from the page's frame loop. */
-export function drive(m) { mode = m; cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; if (m === 'own') wake(); }
+export function drive(m, wakeCb = null) { mode = m; onWake = wakeCb; cancelAnimationFrame(raf); clearTimeout(timer); raf = timer = 0; if (m === 'own') wake(); }
 /** Advance and draw every sign that has something to do. now in ms (requestAnimationFrame clock). Returns ms until the next frame is needed. */
 export function tick(now) {
   const dt = last < 0 ? 1 / 60 : Math.max(0, (now - last) / 1000); last = now;
@@ -77,7 +77,7 @@ function rest(next) {
   clearTimeout(timer); timer = 0;
   if (next <= 20) raf = requestAnimationFrame(loop); else if (next < 1e8) timer = setTimeout(() => { timer = 0; if (!raf) raf = requestAnimationFrame(loop); }, next - 12);
 }
-function wake() { if (mode === 'own' && !raf) { clearTimeout(timer); timer = 0; if (performance.now() - last > 200) last = -1; raf = requestAnimationFrame(loop); } }
+function wake() { if (mode !== 'own') { onWake?.(); return; } if (!raf) { clearTimeout(timer); timer = 0; if (performance.now() - last > 200) last = -1; raf = requestAnimationFrame(loop); } }
 const poke = s => { s.wait = 0; wake(); };
 
 const refit = () => { for (const s of signs) s.layout(); };

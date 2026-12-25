@@ -17,6 +17,8 @@ ${pic('hero', 'Drones open as a flower of light, gather into a crescent moon and
 
 A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. The company is fictional.
 
+**[Watch it](https://fullbuild.ai/prototype/vesperine/)**
+
 ## Run it
 
 \`\`\`bash
@@ -25,20 +27,20 @@ cd vesperine
 node tools/serve.mjs
 \`\`\`
 
-Open http://127.0.0.1:8000. You need Node 24 or newer, and nothing else to install or build. The page is the \`site\` folder, ${f.megabytes} MB of plain files, so any static server will do.
+Open http://127.0.0.1:8000. You need Node 24 or newer, and nothing else to install or build. The page is the \`site\` folder, ${f.megabytes} MB of plain files and ${f.music} MB of music, so any static server will do. The music loads only if you ask for sound.
 
-The first ${f.opening} seconds play by themselves. Then scroll once, and the show runs for ${f.show} seconds. Scroll back to hold it.
+Choose sound or no sound, and the first ${f.opening} seconds play by themselves. Then scroll once, and the show runs for ${f.show} seconds. Scroll back to hold it.
 
 ${shot('one', 'One drone parked on wet ground at dusk, its amber lamp lighting the asphalt, a bridge and a city behind it')}
 
 ## The evening
 
-${pic('evening', 'Geese, a breaching whale and a seed head in the wind, drawn by the drones, above a chart of how high the swarm flies during the show')}
+${pic('evening', 'A dome of colour, geese, a breaching whale and a seed head in the wind, drawn by the drones, above a chart of how high the swarm flies during the show')}
 
 The amber drone is the same one all evening. The orange line is its height, in front of the height of all the others. Second 0 is your first scroll.
 
-${half('takeoff', 'Rows of lit drones leaving the ground; the number 2,461 counts those in the air')} ${half('geese', 'Seven geese drawn in lights over a city by the water')}
-${half('whale', 'A whale of white and blue lights rising out of dark water in front of a city')} ${half('landing', 'Parked drones going dark row by row, 757 of them still lit')}
+${half('aurora', 'Green curtains of light over a wet field that mirrors them, a city behind')} ${half('dome', 'A pink and blue canopy of drones with a white middle, high above the field')}
+${half('whale', 'A whale of white and blue lights rising out of dark water in front of a city')} ${half('landing', 'Parked drones going dark row by row, 719 of them still lit')}
 
 ## One drone
 
@@ -46,7 +48,7 @@ ${pic('lean', 'One drone on a short flight, drawn every quarter of a second: it 
 
 A drone pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
 
-The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [\`opening.js\`](site/js/opening.js) sets every position itself.
+The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [\`opening.js\`](site/js/opening.js) and [\`pictures.js\`](site/js/pictures.js) set every position themselves.
 
 ## Controls
 
@@ -56,6 +58,8 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 | Scroll back, <kbd>↑</kbd> | hold |
 | <kbd>Home</kbd>, <kbd>End</kbd> | go to the start or the end |
 | Click a drone, or **Follow a drone** | fly beside it, <kbd>Esc</kbd> leaves |
+| Speaker button | music on or off |
+| \`?open\` | skips the question about sound |
 | \`?n=1792\` | the phone version on any screen |
 | \`?nogl\` | the still picture for browsers without WebGL2 |
 
@@ -66,6 +70,8 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 | [\`site/js/show.js\`](site/js/show.js) | where every drone should be at each second |
 | [\`site/js/flight.js\`](site/js/flight.js) | how it gets there |
 | [\`site/js/opening.js\`](site/js/opening.js) | lamp, flower, moon, ribbon, name |
+| [\`site/js/dusk.js\`](site/js/dusk.js) | sunset, northern lights and dome |
+| [\`site/js/pictures.js\`](site/js/pictures.js) | the small pictures round the name |
 | [\`site/js/parts\`](site/js/parts) | the figures, the drone, the city, the water, the sky |
 | [\`site/js/render.js\`](site/js/render.js) | lights, bloom, tone |
 | [\`tools/bake.mjs\`](tools/bake.mjs) | decides which drone flies to which place. After changing a figure, run it with \`--write\`; its first lines say what it needs |
@@ -80,11 +86,13 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 ## Credits
 
 - Type: [Mona Sans](https://github.com/github/mona-sans) and [B612](https://github.com/polarsys/b612), under the SIL Open Font License. The licence files are in [\`site/fonts\`](site/fonts).
+- The name is lettered in [Mea Culpa](https://github.com/googlefonts/mea-culpa) by Robert Leuschke, also under the SIL Open Font License. The page holds only the drones' places; the font itself is in [\`tools/fonts\`](tools/fonts), for the bake.
+- Music: "Awaking | Rising", composed for this page with GPT Astra and played with [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) by Versilian Studios and Sam Gossner, CC0.
 - Hammersley points: [Holger Dammertz](https://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html), CC BY 3.0.
 - Tone curve: [Krzysztof Narkowicz](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/). Random numbers: [mulberry32](https://gist.github.com/tommyettinger/46a874533244883189143505d203312c) by Tommy Ettinger.
-- Published methods: bloom and dither noise after Jorge Jimenez, surface shading after Brian Karis, bump mapping after Morten Mikkelsen.
+- Published methods: bloom after Jorge Jimenez and Marius Bjørge, dither noise after Jorge Jimenez, surface shading after Brian Karis, bump mapping after Morten Mikkelsen.
 
 ## Licence
 
-${f.licence ? `[${f.licence}](LICENSE) for the code and pictures. The fonts keep their own licence.` : 'Not chosen yet.'}
+${f.licence ? `[${f.licence}](LICENSE) for the code, the pictures and the music. The fonts keep their own licence.` : 'Not chosen yet.'}
 `;

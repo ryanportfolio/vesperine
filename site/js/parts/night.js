@@ -37,19 +37,35 @@ uniform mat3 uRay; out vec3 vD; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_V
 const SKY_FS = `${HEAD}
 in vec3 vD; out vec4 o; ${NIGHT_AIR}
 float fib(vec2 p){ return texture(uN,p).r*.55+texture(uN,p*vec2(2.1,2.7)+.37).g*.28+texture(uN,p*vec2(4.7,6.1)+.71).b*.17; }
-float bank(float az,float e){ float w=texture(uN,vec2(az*.23,.61)).b-.5; float n=texture(uN,vec2(az*.19+.09,e*.040+w*.06+.17)).r*.62+texture(uN,vec2(az*.83+.4,e*.135+w*.11)).g*.27+texture(uN,vec2(az*3.1,e*.43)).b*.11; return smoothstep(.545,.70,n); }
+float bank(float az,float e,float w){ float n=texture(uN,vec2(az*.19+.09,e*.040+w*.06+.17)).r*.62+texture(uN,vec2(az*.83+.4,e*.135+w*.11)).g*.27+texture(uN,vec2(az*3.1,e*.43)).b*.11; return smoothstep(.545,.70,n); }
 void main(){
   vec3 d=normalize(vD); d.y=abs(d.y); vec3 c=skyRadiance(d);
   float a=.5+.5*dot(normalize(d.xz+1e-5),normalize(DUSK_DIR.xz));
   if(a>.3&&d.y<.42){
-    float az=atan(d.x,-d.z),h=d.y;
+    float h=d.y,a2=a*a;
     // high ice cloud, combed by the wind aloft: a plane seen in perspective, still catching light near the band
-    vec2 p=d.xz/(h+.045); vec2 q=vec2(dot(p,vec2(.93,.37)),dot(p,vec2(-.37,.93))); q.y+=.55*(texture(uN,q*.031).b-.5); float f=fib(vec2(q.x*.017+.13,q.y*.115));
-    float w=texture(uN,q*vec2(.011,.021)+.55).a; float ci=smoothstep(.47,.78,f)*smoothstep(.42,.66,w)*smoothstep(.012,.06,h)*smoothstep(.42,.16,h);
-    vec3 litc=vec3(.250,.105,.066)*exp(-h*9.)*a*a*a*a+vec3(.010,.016,.030); litc*=1.-.93*uHour; c=mix(c,c*.84+litc,ci*.72);
+    if(h>.012){
+      vec2 p=d.xz/(h+.045); vec2 q=vec2(dot(p,vec2(.93,.37)),dot(p,vec2(-.37,.93))); q.y+=.55*(texture(uN,q*.031).b-.5);
+      float w=texture(uN,q*vec2(.011,.021)+.55).a;
+      if(w>.42){
+        float f=fib(vec2(q.x*.017+.13,q.y*.115));
+        float ci=smoothstep(.47,.78,f)*smoothstep(.42,.66,w)*smoothstep(.012,.06,h)*smoothstep(.42,.16,h);
+        if(ci>0.){ float e3=exp(-3.*h); vec3 litc=(vec3(.250,.105,.066)*e3*e3*e3*a2*a2+vec3(.010,.016,.030))*(1.-.93*uHour); c=mix(c,c*.84+litc,ci*.72); }
+      }
+    }
     // low cloud in front of the band, already in shadow, its underside still warm
-    float e=h*57.3; if(e<9.){ float env=smoothstep(1.3,2.6,e)*smoothstep(8.6,4.2,e)*smoothstep(-1.35,-.75,az)*smoothstep(.75,.1,az); float k=bank(az,e),under=bank(az,e-.32);
-      c=mix(c,vec3(.030,.034,.052)*(1.-.85*uHour)+c*.36,k*env*.80); c+=vec3(.150,.056,.022)*(1.-uHour)*a*a*a*env*k*(1.-under)*exp(-h*7.); }
+    float e=h*57.3; if(e>1.3&&e<8.6){
+      float az=atan(d.x,-d.z);
+      float env=smoothstep(1.3,2.6,e)*smoothstep(8.6,4.2,e)*smoothstep(-1.35,-.75,az)*smoothstep(.75,.1,az);
+      if(env>0.){
+        float bw=texture(uN,vec2(az*.23,.61)).b-.5;
+        float k=bank(az,e,bw);
+        if(k>0.){
+          c=mix(c,vec3(.030,.034,.052)*(1.-.85*uHour)+c*.36,k*env*.80);
+          if(uHour<.999){ float under=bank(az,e-.32,bw); c+=vec3(.150,.056,.022)*(1.-uHour)*a2*a*env*k*(1.-under)*exp(-7.*h); }
+        }
+      }
+    }
   }
   o=vec4(c+swarmGlow(d,2600.),1.);
 }`;
@@ -71,19 +87,18 @@ void main(){
   vec3 e=vP-uEye; float t=length(e); vec3 v=e/t,n=normalize(vN); if(dot(n,v)>0.&&vM.y<3.5) n=-n;
   // dusk on the faces: blue from everywhere, a last warmth on what looks at the band
   vec3 tone=mix(vec3(.78,.94,1.18),vec3(1.2,.96,.76),vK.y); float w=dot(n,normalize(vec3(-.75,.12,-.66)));
-  vec3 amb=vec3(.0085,.0145,.0300)*(.62+.38*n.y)*(1.-.45*uHour)+vec3(.105,.062,.044)*(1.-.96*uHour)*pow(max(w,0.),1.6)+vec3(.007,.011,.019)*max(dot(n,vec3(-.9,.2,.3)),0.);
+  vec3 amb=vec3(.0085,.0145,.0300)*(.62+.38*n.y)*(1.-.45*uHour)+(w>0.?vec3(.105,.062,.044)*(1.-.96*uHour)*pow(w,1.6):vec3(0.))+vec3(.007,.011,.019)*max(dot(n,vec3(-.9,.2,.3)),0.);
   vec3 c=tone*vK.x*amb*1.9; int st=int(vM.y+.5);
   float dirt=texture(uN,vU*vec2(.013,.0061)+vM.x*7.).r; c*=.72+.56*dirt;
-  if(st>0&&st<4){
+  if(st>0&&st<4&&uMirror<.5){
     vec2 cell=vec2(1.+vK.w*7.,2.5+vK.z*2.5),u=vU/cell,f=fwidth(u); float glass;
     if(st==1) glass=pulse(u.x+.25,.5,f.x)*pulse(u.y+.72,.48,f.y); else if(st==2) glass=pulse(u.x+.06,.90,f.x)*pulse(u.y+.88,.80,f.y); else glass=pulse(u.y+.70,.52,f.y)*(.82+.18*pulse(u.x+.1,.86,f.x));
-    vec3 r=reflect(v,n); r.y=abs(r.y); float F=.045+.72*pow(1.-abs(dot(v,n)),5.); vec3 pane=skyRadiance(r)*F*(.75+.5*fract(sin(dot(floor(u),vec2(12.99,78.2))+vM.x*91.)*4375.5)*step(max(f.x,f.y),.5));
-    c=mix(c,pane+vec3(.0006,.0008,.0012),glass);
+    if(glass>.001){ vec3 r=reflect(v,n); r.y=abs(r.y); float f1=1.-abs(dot(v,n)),f2=f1*f1,F=.045+.72*f2*f2*f1; vec3 pane=skyRadiance(r)*F*(.75+.5*fract(sin(dot(floor(u),vec2(12.99,78.2))+vM.x*91.)*4375.5)*step(max(f.x,f.y),.5)); c=mix(c,pane+vec3(.0006,.0008,.0012),glass); }
   }
   if(st==4){ // ground and hills
     if(n.y>.5) c*=.5; else c*=.55+.45*smoothstep(0.,60.,vU.y); }
   // the light of the streets climbing the lower floors, uneven
-  float g=vM.z*exp(-max(vU.y,0.)/11.)*(.25+1.5*texture(uN,vec2(vP.x*.0071+vP.z*.0113,.41)).g*dirt); if(st<4) c+=vK.x*tone*vec3(.115,.064,.026)*g;
+  if(st<4&&vM.z>.001){ float g=vM.z*exp(-max(vU.y,0.)/11.)*(.25+1.5*texture(uN,vec2(vP.x*.0071+vP.z*.0113,.41)).g*dirt); c+=vK.x*tone*vec3(.115,.064,.026)*g; }
   c+=vec3(1.,.60,.27)*vL*vK.x*1.15;
   vec3 sl=uGlowC.xyz-vP; float sd=dot(sl,sl); c+=vK.x*tone*uGlowP*uMist.z*(.72+.56*dirt)*max(dot(n,sl)/sqrt(sd),0.)*9e4/(sd+4e4); // the figure lights the fronts that look at it
   o=vec4(throughAir(c,vP,v,t),1.);
@@ -116,8 +131,9 @@ void main(){ float k; if(vH.z>.5){ vec2 a=abs(vQ); vec2 s=clamp(min(a+.6,vH.xy)-
 
 // Two tileable patches of water, each the sum of a few dozen real waves (right speed for their length), written every frame:
 // mean slopes in xy, squared slopes in zw. The mip chain then carries how rough each patch is at any distance.
+// uW[i] = (kx*2pi, kz*2pi, phase, slope / |k*2pi|), precomputed on CPU so the pixel loop skips normalize().
 const WAVE_FS = (n) => `${HEAD}
-in vec2 vUv; uniform vec4 uW[${n}]; out vec4 o; void main(){ vec2 s=vec2(0.),p=vUv*6.28318531; for(int i=0;i<${n};i++){ vec4 w=uW[i]; float c=cos(dot(w.xy,p)+w.z); s+=normalize(w.xy)*w.w*c; } o=vec4(s,s*s); }`;
+in vec2 vUv; uniform vec4 uW[${n}]; out vec4 o; void main(){ vec2 s=vec2(0.); for(int i=0;i<${n};i++){ vec4 w=uW[i]; s+=w.xy*(w.w*cos(dot(w.xy,vUv)+w.z)); } o=vec4(s,s*s); }`;
 const SQUASH_FS = `${HEAD}
 in vec2 vUv; uniform sampler2D uT; uniform vec4 uSrc; uniform vec2 uSize; out vec4 o; // uSrc: row offset, rows, 1/height of source; halves the rows only
 void main(){ float y=vUv.y*uSrc.y; float a=clamp(y-.75,.5,uSrc.y-.5),b=clamp(y+.75,.5,uSrc.y-.5); vec2 x=vec2(vUv.x*uSrc.w,0.); vec3 c=texture(uT,vec2(x.x,(uSrc.x+a)*uSrc.z)).rgb+texture(uT,vec2(x.x,(uSrc.x+b)*uSrc.z)).rgb; o=vec4(min(c*.5,vec3(600.)),1.); }`;
@@ -127,7 +143,7 @@ void main(){ float y=vUv.y*uSrc.y; float a=clamp(y-.75,.5,uSrc.y-.5),b=clamp(y+.
 const DEEP = `uniform sampler2D uWhale; uniform vec4 uDeep,uPath,uTrail,uRise,uGlint; // uTrail: strength of the wake, where it begins behind the snout, how far the snout has come, beat of the flippers. uRise, uGlint: middle x and z, radius, strength
 vec3 course(vec2 p){ vec2 k=p-uPath.xy; float r=length(k)+1e-3; if(k.x<1.) return vec3(-1e4,1e4,r); float a=abs(k.y)<k.x?k.x*k.y/(k.x*k.x+.28*k.y*k.y):sign(k.y)*1.5708-k.x*k.y/(k.y*k.y+.28*k.x*k.x); return vec3((a-uPath.w)*uPath.z,r-uPath.z,r); } // metres behind the snout, metres to the right of its course; the fraction stands for the arc tangent, which Firefox links slowly
 vec4 wakeAt(vec2 p,float t,float n){ // slope to add in xy, how much of the ripple stays, roughness to add
-  vec3 c=course(p); float a=c.x-uTrail.y; if(a<-6.||uTrail.x<=0.) return vec4(0.,0.,1.,0.); vec2 out1=(p-uPath.xy)/c.z*sign(c.y); float l=max(a,0.),arm=11.+l*.19+(n-.5)*4.,x=abs(c.y)-arm,w=2.2+l*.012,k=uTrail.x*smoothstep(60.,150.,a+uTrail.y)*smoothstep(-6.,30.,a)*exp(-l/190.);
+  if(uTrail.x<=0.) return vec4(0.,0.,1.,0.); vec3 c=course(p); float a=c.x-uTrail.y; if(a<-6.) return vec4(0.,0.,1.,0.); vec2 out1=(p-uPath.xy)/c.z*sign(c.y); float l=max(a,0.),arm=11.+l*.19+(n-.5)*4.,x=abs(c.y)-arm,w=2.2+l*.012,k=uTrail.x*smoothstep(60.,150.,a+uTrail.y)*smoothstep(-6.,30.,a)*exp(-l/190.);
   float g=exp(-x*x/(w*w*5.)),crest=sin(x*2.2/w+.6)*g*smoothstep(0.,8.,abs(c.y)),lane=smoothstep(2.,-10.,x)*k; return vec4(out1*crest*k*.30,1.-.65*lane+.5*g*k,k*g*.0012*(1.+1.5*max(crest,0.))); }
 vec3 under(vec2 p,vec2 e,vec2 s,float t,float th,float n){
   float down=.88/sqrt(max(1.-(1.-th*th)*.5653,.2)); vec3 col=vec3(0.); vec2 q=p+e*down*9.-s*62.; // the ray bends down into the water and every ripple bends it a little more
@@ -147,9 +163,6 @@ uniform vec3 uR,uF; uniform vec4 uMap; uniform vec4 uLev[7]; uniform vec2 uAtl; 
 ${deep ? DEEP : ''}
 vec4 patchy(sampler2D s,vec2 p,float a,float L,vec2 e,out float var){ // slopes from a patch turned by angle a, and their hidden variance along e
   float c=cos(a),k=sin(a); mat2 m=mat2(c,k,-k,c); vec4 t=texture(s,m*p/L,.75); vec2 q=m*e; var=max(dot(q*q,t.zw-t.xy*t.xy),0.); return vec4(t.xy*m,t.zw); }
-vec3 row(sampler2D s,vec4 l,vec2 p){ return texture(s,vec2(p.x*uAtl.x,(l.x+clamp(p.y*l.y,.5,l.y-.5))*uAtl.y)).rgb; }
-vec3 mirrorAt(vec2 p,float lod){ // the mirrored picture, already smeared along the vertical by 2^lod rows
-  float l=clamp(lod,1.,5.999); int i=int(l); float f=l-float(i); int od=(i&1)==1?i:i+1,ev=(i&1)==1?i+1:i; float w=(i&1)==1?f:1.-f; return mix(row(uOdd,uLev[od],p),row(uEven,uLev[ev],p),w); }
 void main(){
   vec3 ray=uRay*vec3(gl_FragCoord.xy*uInvRes*2.-1.,1.),d=normalize(ray); d.y=min(d.y,-1e-5); float t=uEye.y/-d.y; vec3 P=uEye+d*t; vec2 e=normalize(d.xz); float th=-d.y;
   // where the wind touches: slicks and cat's paws drawn out across the wind, and the gust front
@@ -157,22 +170,25 @@ void main(){
   float n1=texture(uN,(pw-dr)*vec2(1./520.,1./1130.)).r,n2=texture(uN,(pw-dr*1.3)*vec2(1./97.,1./260.)+.37).g,n3=texture(uN,(pw-dr*1.7)*vec2(1./23.,1./41.)+.71).b;
   float paw=smoothstep(.34,.70,n1*.58+n2*.30+n3*.12);
   float gx=dot(P.xz,uGustD.xy)-uGust.x-(n2-.5)*46.-(n3-.5)*14.; float gu=uGust.y*smoothstep(9.,-16.,gx)*smoothstep(-uGust.z,-uGust.z*.35,gx)*(.55+.75*n2+.35*n3);
-  float rg=distance(P.xz,vec2(-32.,-292.))-uGustD.z+(n2-.5)*16.+(n3-.5)*7., rk=uGustD.w*exp(-rg*rg/(rg>0.?40.:900.)); float rip=uWind.z*(.48+.80*paw)+gu*1.55+rk*.8, swl=uWind.z*(.72+.35*n1)+gu*.75;
+  float rg=distance(P.xz,vec2(-32.,-292.))-uGustD.z+(n2-.5)*16.+(n3-.5)*7., rk=uGustD.w*exp(-rg*rg/(rg>0.?40.:900.));
+  float rip=uWind.z*(.48+.80*paw)+gu*1.55+rk*.8, swl=uWind.z*(.72+.35*n1)+gu*.75;
   ${deep ? 'vec4 wk=vec4(0.); if(uDeep.w>0.){ wk=wakeAt(P.xz,t,n3); rip*=wk.z; swl*=mix(1.,wk.z,.5); }' : ''}
   vec2 q=P.xz-wd*uTime*.05; float va,vb,vc,vd; vec4 a=patchy(uA,q,.21,97.,e,va),b=patchy(uA,q+31.,-.83,41.3,e,vb),c=patchy(uB,q,.55,13.1,e,vc),f=patchy(uB,q+7.,-1.27,5.37,e,vd);
   vec2 s=swl*(a.xy+.62*b.xy)+rip*(.78*c.xy+.60*f.xy); float var=swl*swl*(va+.38*vb)+rip*rip*(.61*vc+.36*vd)+4e-5+rip*rip*1.2e-4; ${deep ? 'if(uDeep.w>0.){ s+=wk.xy; var+=wk.w; }' : ''} float sg=sqrt(var);
   // seen low, the facets that lean toward the eye are the ones that show
   float al=dot(s,e),ac=dot(s,cw2(e)); al=max(al,-th*.8)+var/(th+.8*sg); vec2 sl=e*al+cw2(e)*ac; vec3 n=normalize(vec3(-sl.x,1.,-sl.y));
-  float ci=clamp(dot(-d,n),0.,1.); float Fr=.02+.98*pow(1.-ci,5.*exp(-2.69*sg))/(1.+22.7*pow(sg,1.5));
+  float ci=clamp(dot(-d,n),0.,1.); float Fr=.02+.98*pow(1.-ci,5.*exp(-2.69*sg))/(1.+22.7*sg*sqrt(sg));
   vec3 r=reflect(d,n); r.y=max(abs(r.y),.003); r=normalize(r);
   // follow the reflected ray to where the lights are, look that point up in the mirrored picture
   float L=mix(900.,max(distance(P,uFlock),70.),smoothstep(.03,.16,r.y)); vec3 Q=P+r*L-vec3(uEye.x,-uEye.y,uEye.z); float zf=max(dot(Q,uF),1.); vec2 tn=vec2(dot(Q,uR),Q.y)/zf; vec2 uv=vec2((tn.x+uMap.x)*uMap.y,1.-tn.y*uMap.z); // the picture is upside down: the waterline is its top row
  
   float near=L/(L+t); float sy=2.*sg*(1.+tn.y*tn.y)*near*uMap.w; vec2 dx=dFdx(uv),dy=dFdy(uv); vec2 fw=min(sqrt(dx*dx+dy*dy)*vec2(uLev[0].z,uLev[0].w),vec2(24.,90.)); // both in rows of the mirrored picture
   float sig=sqrt(sy*sy+mix(.16,.015,smoothstep(.12,.5,th))*fw.y*fw.y+.3); float sx=(2.*sg*.7*th*near*uMap.w+.42*fw.x);
-  vec3 R=vec3(0.); float sum=0.; float lod=log2(sig*${taps > 3 ? '.62' : '.9'}/.65); vec2 px=vec2(1./uLev[0].z,1./uLev[0].w);
+  float lod=clamp(log2(sig*${taps > 3 ? '.62' : '.9'}/.65),1.,5.999); int li=int(lod); float lf=lod-float(li); int od=(li&1)==1?li:li+1,ev=(li&1)==1?li+1:li; float mw=(li&1)==1?lf:1.-lf;
+  vec4 rO=uLev[od],rE=uLev[ev]; vec2 px=vec2(1./uLev[0].z,1./uLev[0].w); vec3 Ro=vec3(0.),Re=vec3(0.);
   ${taps > 3 ? 'const vec3 K[5]=vec3[5](vec3(0.,0.,.32),vec3(-.95,.62,.22),vec3(.95,-.62,.22),vec3(.6,1.45,.12),vec3(-.6,-1.45,.12));' : 'const vec3 K[3]=vec3[3](vec3(0.,0.,.4),vec3(-.9,.8,.3),vec3(.9,-.8,.3));'}
-  for(int i=0;i<${taps > 3 ? 5 : 3};i++){ vec2 k=uv+K[i].xy*vec2(sx,sig)*px; k.y=1.-abs(1.-k.y); R+=K[i].z*mirrorAt(k,lod); }
+  for(int i=0;i<${taps > 3 ? 5 : 3};i++){ vec2 k=uv+K[i].xy*vec2(sx,sig)*px; k.y=1.-abs(1.-k.y); float kx=clamp(k.x,.5*px.x,1.-.5*px.x)*uAtl.x; Ro+=K[i].z*texture(uOdd,vec2(kx,(rO.x+clamp(k.y*rO.y,.5,rO.y-.5))*uAtl.y)).rgb; Re+=K[i].z*texture(uEven,vec2(kx,(rE.x+clamp(k.y*rE.y,.5,rE.y-.5))*uAtl.y)).rgb; }
+  vec3 R=mix(Ro,Re,mw);
   R*=Fr*mix(1.,3.,smoothstep(.14,.5,th)); float pk=max(R.r,max(R.g,R.b)); if(pk>.09) R*=(.09+.16*(1.-exp((.09-pk)/.16*.6)))/pk; // lights spread over the water stay under the lights themselves, yet still show where the water mirrors only 3 percent
   vec3 body=(vec3(.0009,.0030,.0050)+vec3(.0030,.0110,.0195)*th)*(1.-.5*uHour)*(1.+clamp(al*8.,-.6,1.6)); vec3 col=body*(1.-Fr)+R+vec3(.42,.68,1.)*rk*(.03+.22*n3*n3+.10*clamp(al*9.,0.,1.)); ${deep ? 'if(uDeep.w>0.) col+=(1.-Fr)*under(P.xz,e,s-wk.xy*.8,t,th,n3)+vec3(2.2,6.6,12.)*wk.w*(1.+8.*max(al,0.));' : ''}
   o=vec4(throughAir(col,P,d,t),1.);
@@ -183,22 +199,33 @@ function waves(R, L, lo, hi, dir, spread, slope, n) { // random waves that fit t
   const w = [], seen = new Set(); let e = 0; let guard = 0;
   while (w.length < n && guard++ < 4000) { const l = lo * Math.pow(hi / lo, R()), a = dir + (R() + R() + R() - 1.5) * spread * 1.35 + (R() < 0.12 ? Math.PI : 0), kx = Math.round(L / l * Math.cos(a)), kz = Math.round(L / l * Math.sin(a)), key = kx + ',' + kz; if ((!kx && !kz) || seen.has(key)) continue; seen.add(key);
     const k = Math.hypot(kx, kz) * Math.PI * 2 / L, s = Math.pow(l / hi, 0.18) * (0.6 + 0.8 * R()); e += s * s / 2; w.push({ kx, kz, om: Math.sqrt(9.81 * k + 7.4e-5 * k * k * k), ph: R() * 6.2832, s }); }
-  const g = slope / Math.sqrt(e); w.forEach((q) => { q.s *= g; }); return w;
+  const g = slope / Math.sqrt(e); w.forEach((q) => { q.s *= g; q.fx = q.kx * 6.283185307; q.fz = q.kz * 6.283185307; q.sc = q.s / Math.hypot(q.fx, q.fz); }); return w;
 }
 function noise(gl, R) { // four tileable fractal fields in one 256 texture
-  const N = 256, o = new Uint8Array(N * N * 4), S = (t) => t * t * t * (t * (t * 6 - 15) + 10);
-  for (let ch = 0; ch < 4; ch++) { const f = new Float32Array(N * N); let amp = 1; for (let q = 4 + ch % 2; q <= 96; q *= 2, amp *= 0.52) { const g = Float32Array.from({ length: q * q * 2 }, () => R() * 2 - 1), G = (x, y, dx, dy) => { const i = ((y % q) * q + (x % q)) * 2; return g[i] * dx + g[i + 1] * dy; };
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * q, v = y / N * q, iu = u | 0, iv = v | 0, a = u - iu, b = v - iv, sa = S(a), sb = S(b), p = G(iu, iv, a, b), r = G(iu + 1, iv, a - 1, b), s = G(iu, iv + 1, a, b - 1), t = G(iu + 1, iv + 1, a - 1, b - 1); f[y * N + x] += amp * ((p + (r - p) * sa) * (1 - sb) + (s + (t - s) * sa) * sb); } }
-    let m = 0; for (const v of f) m += v * v; m = Math.sqrt(m / f.length); for (let i = 0; i < f.length; i++) o[i * 4 + ch] = Math.max(0, Math.min(255, 127.5 + f[i] / m * 46)); }
+  const N = 256, o = new Uint8Array(N * N * 4), f = new Float32Array(N * N), iuA = new Int32Array(N), iupA = new Int32Array(N), aA = new Float32Array(N), saA = new Float32Array(N), S = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+  for (let ch = 0; ch < 4; ch++) { f.fill(0); let amp = 1; for (let q = 4 + (ch & 1); q <= 96; q *= 2, amp *= 0.52) { const g = new Float32Array(q * q * 2); for (let i = 0; i < g.length; i++) g[i] = R() * 2 - 1;
+      for (let x = 0; x < N; x++) { const u = (x / N) * q, iu = u | 0, a = u - iu; iuA[x] = (iu % q) * 2; iupA[x] = ((iu + 1) % q) * 2; aA[x] = a; saA[x] = S(a); }
+      for (let y = 0; y < N; y++) { const v = (y / N) * q, iv = v | 0, b = v - iv, b1 = b - 1, sb = S(b), sb1 = 1 - sb, r0 = (iv % q) * q * 2, r1 = ((iv + 1) % q) * q * 2, row = y * N;
+        for (let x = 0; x < N; x++) { const a = aA[x], a1 = a - 1, sa = saA[x], x0 = iuA[x], x1 = iupA[x], i00 = r0 + x0, i10 = r0 + x1, i01 = r1 + x0, i11 = r1 + x1;
+          const p = g[i00] * a + g[i00 + 1] * b, r = g[i10] * a1 + g[i10 + 1] * b, s = g[i01] * a + g[i01 + 1] * b1, t = g[i11] * a1 + g[i11 + 1] * b1;
+          f[row + x] += amp * ((p + (r - p) * sa) * sb1 + (s + (t - s) * sa) * sb); } } }
+    let m = 0; for (let i = 0; i < N * N; i++) m += f[i] * f[i]; m = 46 / Math.sqrt(m / (N * N)); for (let i = 0; i < N * N; i++) { const v = 127.5 + f[i] * m; o[i * 4 + ch] = v <= 0 ? 0 : v >= 255 ? 255 : v; } }
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA8, N, N); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); return t;
 }
 
-// The city's triangles sorted into squares of 800 m with a box around each, so a picture draws only the squares it can see.
+// The city's triangles sorted front-to-back into spatial groups so early-Z rejects occluded rows and back hill ridges.
 function split({ verts, index }) {
   const V = new Float32Array(verts.buffer, verts.byteOffset, verts.byteLength >> 2), m = new Map(), old = index.slice(), out = []; let at = 0;
-  for (let i = 0; i < old.length; i += 3) { const a = old[i] * 8, k = Math.floor(V[a] / 800) * 64 + Math.floor(V[a + 2] / 800); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(i); }
-  for (const l of m.values()) { const s = { from: at, count: l.length * 3, box: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] }; for (const i of l) for (let k = 0; k < 3; k++) { const v = old[i + k]; index[at++] = v; for (let c = 0; c < 3; c++) { s.box[c] = Math.min(s.box[c], V[v * 8 + c]); s.box[c + 3] = Math.max(s.box[c + 3], V[v * 8 + c]); } } out.push(s); }
+  for (let i = 0; i < old.length; i += 3) {
+    const a = old[i] * 8, x = V[a], z = V[a + 2], r = Math.hypot(x, z);
+    let k, ord;
+    if (r > 3200) { const ring = r < 3900 ? 1 : r < 4700 ? 2 : 3, sec = Math.floor(((Math.atan2(x, -z) + Math.PI) / (Math.PI * 2)) * 12) % 12; k = 100000 + ring * 32 + sec; ord = ring * 10000 + sec; }
+    else { const gx = Math.floor(x / 500), gz = Math.floor(z / 500); k = gx * 64 + gz; ord = -gz * 100 + Math.abs(gx); }
+    let l = m.get(k); if (!l) m.set(k, (l = { ord, tris: [] })); l.tris.push(i);
+  }
+  const groups = [...m.values()].sort((a, b) => a.ord - b.ord);
+  for (const g of groups) { const s = { from: at, count: g.tris.length * 3, box: [1e9, 1e9, 1e9, -1e9, -1e9, -1e9] }; for (const i of g.tris) for (let k = 0; k < 3; k++) { const v = old[i + k]; index[at++] = v; for (let c = 0; c < 3; c++) { s.box[c] = Math.min(s.box[c], V[v * 8 + c]); s.box[c + 3] = Math.max(s.box[c + 3], V[v * 8 + c]); } } out.push(s); }
   return out;
 }
 // The whale from above, for the water: 48 x 256, half of it because both sides are alike (across: 0 to 82 m, down: snout to notch and a little more), worked out once from the measures in whale.js.
@@ -243,7 +270,7 @@ export async function create(gl, { scale = 0.5, quality = 1, bank = true, seed =
   const aniso = gl.getExtension('EXT_texture_filter_anisotropic'), windA = 0.42;
   const patchTex = [0, 1].map(() => { const tex = gl.createTexture(), fbo = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 9, gl.RGBA16F, PATCH, PATCH); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, low ? 4 : 8); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { tex, fbo }; });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const sets = [waves(R, 97, 4.2, 44, windA, 0.75, 0.015, nW), waves(R, 13.1, 0.24, 3.3, windA, 1.05, 0.042, nW)], wArr = new Float32Array(nW * 4);
+  const sets = [waves(R, 97, 4.2, 44, windA, 0.75, 0.015, nW), waves(R, 13.1, 0.24, 3.3, windA, 1.05, 0.042, nW)], wBuf = new Float32Array(nW * 4);
 
   let refl = null, odd = null, even = null, rw = 0, rh = 0, map = null, stamp = -1, turn = 0; const lev = new Float32Array(28);
   const api = {
@@ -262,23 +289,33 @@ export async function create(gl, { scale = 0.5, quality = 1, bank = true, seed =
   const keep = (fn) => { const b = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), v = gl.getParameter(gl.VIEWPORT), r = fn(); gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.viewport(...v); return r; };
   const patches = (f) => { // the two water patches, at most once per time value; far (the water is a strip behind the field): each one every fourth picture
     if (stamp === f.time) return; const first = stamp < 0; stamp = f.time; const only = api.far && !first ? turn++ & 3 : -1; if (only & 1 && only > 0) return; gl.useProgram(pWave.p); gl.bindVertexArray(vEmpty); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.viewport(0, 0, PATCH, PATCH);
-    sets.forEach((s, i) => { if (only >= 0 && only >> 1 !== i) return; s.forEach((w, k) => { wArr[k * 4] = w.kx; wArr[k * 4 + 1] = w.kz; wArr[k * 4 + 2] = (w.ph - w.om * f.time) % 6.283185307; wArr[k * 4 + 3] = w.s; }); gl.bindFramebuffer(gl.FRAMEBUFFER, patchTex[i].fbo); gl.uniform4fv(pWave.u.uW, wArr); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, patchTex[i].tex); gl.generateMipmap(gl.TEXTURE_2D); });
+    sets.forEach((s, i) => { if (only >= 0 && only >> 1 !== i) return; s.forEach((w, k) => { wBuf[k * 4] = w.fx; wBuf[k * 4 + 1] = w.fz; wBuf[k * 4 + 2] = (w.ph - w.om * f.time) % 6.283185307; wBuf[k * 4 + 3] = w.sc; }); gl.bindFramebuffer(gl.FRAMEBUFFER, patchTex[i].fbo); gl.uniform4fv(pWave.u.uW, wBuf); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, patchTex[i].tex); gl.generateMipmap(gl.TEXTURE_2D); });
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST);
   };
   api.update = (f) => keep(() => patches(f)); // only needed by a caller that draws water without reflect()
   // A level camera under the water that sees only what the visible water can mirror. Columns of light are exact verticals in it.
   const mirrorFrame = (f) => {
-    const ray = rays(f), z = [f.view[2], f.view[6], f.view[10]], u = [f.view[1], f.view[5], f.view[9]]; let F = [-z[0], 0, -z[2]]; if (Math.hypot(...F) < 0.05) F = [u[0], 0, u[2]]; F = v3.norm(F); const Rr = [-F[2], 0, F[0]];
-    let X = 0.12, Y = 0, seen = false; for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) { const a = i / 4 - 1, b = j / 4 - 1, d = [ray[0] * a + ray[3] * b + ray[6], ray[1] * a + ray[4] * b + ray[7], ray[2] * a + ray[5] * b + ray[8]]; if (d[1] >= 0) continue; seen = true; const k = Math.max(0.24, (d[0] * F[0] + d[2] * F[2]) / Math.hypot(...d)) * Math.hypot(...d); X = Math.max(X, Math.abs(d[0] * Rr[0] + d[2] * Rr[2]) / k); Y = Math.max(Y, -d[1] / k); }
-    if (!seen || f.eye[1] <= 0.02) return null; if (f.eye[2] > 14) Y = Math.min(Y, f.eye[1] / (f.eye[2] - 8) * 1.1); // from the field the water starts behind the quay: no mirrored rows for what the concrete covers
+    const ray = rays(f), z = [f.view[2], f.view[6], f.view[10]], u = [f.view[1], f.view[5], f.view[9]], e = f.eye;
+    if (e[1] <= 0.02) { map = null; return null; }
+    let F = [-z[0], 0, -z[2]]; if (Math.hypot(...F) < 0.05) F = [u[0], 0, u[2]]; F = v3.norm(F); const Rr = [-F[2], 0, F[0]];
+    let X = 0.12, Y = 0, seen = false;
+    for (let j = 0; j <= 8; j++) for (let i = 0; i <= 8; i++) {
+      const a = i / 4 - 1, b = j / 4 - 1, dx = ray[0] * a + ray[3] * b + ray[6], dy = ray[1] * a + ray[4] * b + ray[7], dz = ray[2] * a + ray[5] * b + ray[8];
+      if (dy >= 0) continue; seen = true;
+      const dl = Math.hypot(dx, dy, dz), k = Math.max(0.24, (dx * F[0] + dz * F[2]) / dl) * dl;
+      X = Math.max(X, Math.abs(dx * Rr[0] + dz * Rr[2]) / k); Y = Math.max(Y, -dy / k);
+    }
+    if (!seen) { map = null; return null; } if (e[2] > 14) Y = Math.min(Y, e[1] / (e[2] - 8) * 1.1); // from the field the water starts behind the quay: no mirrored rows for what the concrete covers
     X = Math.min(3.2, X * 1.05 + 0.03); Y = Math.min(2.8, Y * 1.12 + 0.26 + 0.12 * Math.min(1.5, api.gust.strength));
-    const den = Math.min(rw / (2 * X), rh / Y), w = Math.min(rw, Math.round(2 * X * den)), h = Math.min(rh, Math.round(Y * den)), n = 0.4, fr = 6000, e = f.eye;
+    // Deep on the field (z > 40, matching world.js night.far), water is only a thin distant strip behind the concrete quay: smooth ramp to 0.5x mirror density with no pop.
+    const farK = api.far && e[2] > 40 ? Math.max(0.5, 1 - (e[2] - 40) / 30) : 1;
+    const den = Math.min(rw / (2 * X), rh / Y) * farK, w = Math.max(16, Math.min(rw, Math.round(2 * X * den))), h = Math.max(16, Math.min(rh, Math.round(Y * den))), n = 0.4, fr = 6000;
     // mirrored view: the picture is upside down, height tan Y sits at -Y, so the frustum runs from -Y to 0
     const flat = new Float32Array([Rr[0], 0, -F[0], 0, 0, 1, 0, 0, Rr[2], 0, -F[2], 0, -v3.dot(Rr, e), -e[1], v3.dot(F, e), 1]), view = m4.mirrorY(flat), proj = new Float32Array([1 / X, 0, 0, 0, 0, 2 / Y, 0, 0, 0, -1, (fr + n) / (n - fr), -1, 0, 0, 2 * fr * n / (n - fr), 0]);
     map = { X, Y, den, w, h, R: Rr, F };
     return { ...f, view, proj, viewProj: m4.mul(proj, view), eye: [e[0], -e[1], e[2]], w, h, mirrored: true, focal: den, lightGain: 2.6 * Math.min(1, den / focal(f)) ** 1.45 };
   };
-  const drawCity = (f) => { gl.useProgram(pCity.p); air(pCity, f); gl.uniformMatrix4fv(pCity.u.uVP, false, f.viewProj); gl.uniform1f(pCity.u.uMirror, f.mirrored ? 1 : 0); gl.bindVertexArray(vCity); let from = 0, count = 0; for (const s of squares) { if (!sees(f.viewProj, s.box)) continue; if (s.from === from + count) count += s.count; else { if (count) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, from * 4); from = s.from; count = s.count; } } if (count) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, from * 4); gl.bindVertexArray(null); };
+  const drawCity = (f) => { gl.useProgram(pCity.p); air(pCity, f); gl.uniformMatrix4fv(pCity.u.uVP, false, f.viewProj); gl.uniform1f(pCity.u.uMirror, f.mirrored ? 1 : 0); gl.enable(gl.CULL_FACE); gl.cullFace(f.mirrored ? gl.FRONT : gl.BACK); gl.bindVertexArray(vCity); let from = 0, count = 0; for (const s of squares) { if (!sees(f.viewProj, s.box)) continue; if (s.from === from + count) count += s.count; else { if (count) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, from * 4); from = s.from; count = s.count; } } if (count) gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, from * 4); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); };
   const drawSky = (f) => { gl.useProgram(pSky.p); air(pSky, f); gl.uniformMatrix3fv(pSky.u.uRay, false, rays(f)); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.bindVertexArray(vEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (!f.mirrored) { gl.useProgram(pStar.p); gl.uniformMatrix4fv(pStar.u.uVP, false, f.viewProj); gl.uniform1f(pStar.u.uPx, Math.max(1, f.h / 1080)); gl.uniform1f(pStar.u.uHour, hour.k); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.bindVertexArray(vStar); gl.drawArrays(gl.POINTS, 0, st.length / 4); gl.disable(gl.BLEND); }
     gl.depthMask(true); gl.depthFunc(gl.LESS); gl.bindVertexArray(null); };
@@ -288,8 +325,9 @@ export async function create(gl, { scale = 0.5, quality = 1, bank = true, seed =
 
   api.sky = drawSky; api.city = (f) => { drawCity(f); }; api.lines = drawLines; api.lights = drawLamps;
   api.reflect = (f, drawLights) => keep(() => { // returns the mirrored frame (or null when no water is in view); restores the caller's framebuffer and viewport
-    size(f); patches(f); const m = mirrorFrame(f);
+    size(f); const m = mirrorFrame(f);
     if (m) {
+      patches(f);
       refl.bind(); gl.viewport(0, 0, m.w, m.h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); drawCity(m); drawSky(m); drawLamps(m); if (drawLights) drawLights(m);
       gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(pSquash.p); gl.bindVertexArray(vEmpty); let src = refl, off = 0, rows = m.h; const at = [0, 0]; lev.set([0, rows, m.w, rows], 0);
       for (let l = 1; l <= 6; l++) { const dst = l & 1 ? odd : even, h = Math.max(2, Math.ceil(rows / 2)), o = at[l & 1]; at[l & 1] += h + 2; gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo); gl.viewport(0, o, m.w, h); tex(1, src.tex, pSquash.u.uT); gl.uniform4f(pSquash.u.uSrc, off, rows, 1 / src.h, m.w / src.w); gl.drawArrays(gl.TRIANGLES, 0, 3); lev.set([o, h, 0, 0], l * 4); src = dst; off = o; rows = h; }
