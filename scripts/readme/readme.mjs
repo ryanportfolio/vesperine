@@ -37,10 +37,8 @@ ${pic('evening', 'Geese, a breaching whale and a seed head in the wind, drawn by
 
 The amber drone is the same one all evening. The orange line is its height, in front of the height of all the others. Second 0 is your first scroll.
 
-${half('takeoff', 'Rows of lit drones leaving the ground; the number 2,461 counts those in the air')}
-${half('geese', 'Seven geese drawn in lights over a city by the water')}
-${half('whale', 'A whale of white and blue lights rising out of dark water in front of a city')}
-${half('landing', 'Parked drones going dark row by row, 757 of them still lit')}
+${half('takeoff', 'Rows of lit drones leaving the ground; the number 2,461 counts those in the air')} ${half('geese', 'Seven geese drawn in lights over a city by the water')}
+${half('whale', 'A whale of white and blue lights rising out of dark water in front of a city')} ${half('landing', 'Parked drones going dark row by row, 757 of them still lit')}
 
 ## One drone
 

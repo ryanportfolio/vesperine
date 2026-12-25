@@ -36,10 +36,8 @@ The first 11 seconds play by themselves. Then scroll once, and the show runs for
 
 The amber drone is the same one all evening. The orange line is its height, in front of the height of all the others. Second 0 is your first scroll.
 
-<img alt="Rows of lit drones leaving the ground; the number 2,461 counts those in the air" src="assets/img/takeoff.jpg" width="49%">
-<img alt="Seven geese drawn in lights over a city by the water" src="assets/img/geese.jpg" width="49%">
-<img alt="A whale of white and blue lights rising out of dark water in front of a city" src="assets/img/whale.jpg" width="49%">
-<img alt="Parked drones going dark row by row, 757 of them still lit" src="assets/img/landing.jpg" width="49%">
+<img alt="Rows of lit drones leaving the ground; the number 2,461 counts those in the air" src="assets/img/takeoff.jpg" width="49%"> <img alt="Seven geese drawn in lights over a city by the water" src="assets/img/geese.jpg" width="49%">
+<img alt="A whale of white and blue lights rising out of dark water in front of a city" src="assets/img/whale.jpg" width="49%"> <img alt="Parked drones going dark row by row, 757 of them still lit" src="assets/img/landing.jpg" width="49%">
 
 ## One drone
 
