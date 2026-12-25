@@ -17,6 +17,8 @@ ${pic('hero', 'Drones open as a flower of light, gather into a crescent moon and
 
 A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. The company is fictional.
 
+**[Watch it](https://fullbuild.ai/prototype/vesperine/)**
+
 ## Run it
 
 \`\`\`bash
@@ -46,7 +48,7 @@ ${pic('lean', 'One drone on a short flight, drawn every quarter of a second: it 
 
 A drone pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
 
-The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [\`opening.js\`](site/js/opening.js) sets every position itself.
+The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [\`opening.js\`](site/js/opening.js) and [\`pictures.js\`](site/js/pictures.js) set every position themselves.
 
 ## Controls
 

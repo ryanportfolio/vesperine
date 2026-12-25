@@ -5,8 +5,8 @@
 //   node tools/bake.mjs                        writes to .tmp/bake/ and compares with site/data/
 //   node tools/bake.mjs --write                writes to site/data/ too
 //   node tools/bake.mjs '{"text":"Good night"}'   other settings for both shows, see WORD below
-//   node tools/bake.mjs --replan               only the flight from the takeoff to the geese, planned again in the files of
-//                                              site/data/: enough after a change to dusk.js or depart.js. Needs no browser
+//   node tools/bake.mjs --replan               only the flight from the takeoff to the geese, planned again: enough after a change to dusk.js or
+//                                              depart.js. Needs no browser. With --write it goes into site/data/ too
 //
 // The word is written in Mea Culpa by Robert Leuschke. The font and its licence are in tools/fonts/.
 // The font is drawn by the browser, so another Chrome version can move single lights by a little.
