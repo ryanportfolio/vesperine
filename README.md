@@ -23,7 +23,7 @@ node tools/serve.mjs
 
 Open http://127.0.0.1:8000. You need Node 24 or newer, and nothing else to install or build. The page is the `site` folder, 1.1 MB of plain files and 2.0 MB of music, so any static server will do. The music loads only if you ask for sound.
 
-Choose sound or no sound, and the first 11 seconds play by themselves. Then scroll once, and the show runs for 90 seconds. Scroll back to hold it.
+Choose sound or no sound, and the first 11 seconds play by themselves. One scroll starts the rest, which runs for 90 seconds. With a mouse or keyboard you can also scroll right away, which means no sound. Scroll back to hold the show.
 
 <img alt="One drone parked on wet ground at dusk, its amber lamp lighting the asphalt, a bridge and a city behind it" src="assets/img/one.jpg" width="100%">
 
@@ -36,7 +36,7 @@ Choose sound or no sound, and the first 11 seconds play by themselves. Then scro
 <img alt="A dome of colour, geese, a breaching whale and a seed head in the wind, drawn by the drones, above a chart of how high the swarm flies during the show" src="assets/evening-light.svg" width="100%">
 </picture>
 
-The amber drone is the same one all evening. The orange line is its height, in front of the height of all the others. Second 0 is your first scroll.
+The amber drone is the same one all evening. The orange line is its height, in front of the height of all the others. Second 0 is where the opening ends and the show starts.
 
 <img alt="Green curtains of light over a wet field that mirrors them, a city behind" src="assets/img/aurora.jpg" width="49%"> <img alt="A pink and blue canopy of drones with a white middle, high above the field" src="assets/img/dome.jpg" width="49%">
 <img alt="A whale of white and blue lights rising out of dark water in front of a city" src="assets/img/whale.jpg" width="49%"> <img alt="Parked drones going dark row by row, 719 of them still lit" src="assets/img/landing.jpg" width="49%">
