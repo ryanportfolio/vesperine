@@ -12,8 +12,6 @@ export const PASSES = [
   { on: [F.out + 1, F.geese - 8, F.geese + 1], back: [F.geese + 1, F.out + 8, F.out - 1], way: [[0.7, 0], [-0.5, 0.3]], who: { 4096: [1188, -25, 0, 1.7], 1792: [520, -10, -4, 1.7] } },
   { join: 1.75, on: [F.seed + 13, F.seed + 24.5, F.seed + 34], back: [F.seed + 25, F.seed + 15, F.seed + 3], way: [[-0.5, 0.3], [0.5, 0.3]], who: { 4096: [1188, -40, 4, 1.7], 1792: [520, -40, 4, 1.7] } }, // one machine in the gust, after the shape has been seen torn
 ];
-// "Follow a drone" picks one of these: lit in every figure (chosen again after every bake)
-export const RIDERS = {"1792":[89,130,159,186,188,311,368,370,748,860,861,918,1216,1244,1265,1293,1296,1297,1303,1328,1349,1350,1352,1356,1359,1379,1392,1411,1413,1435,1436,1437,1439,1463,1467,1469,1470,1495,1496,1497],"4096":[338,518,582,596,646,770,775,898,904,964,967,1027,1029,1093,1094,1096,1222,1287,1608,2790,2856,2919,2982,2985,3115,3286,3287,3288,3311,3342,3343,3344,3345,3348,3350,3351,3352,3355,3368,3410]};
 // How far the camera swings out from a followed machine once it holds its place, in metres: far enough to see what it is a part of.
 export const SWING = { name: 85, one: 6, geese: 80, whale: 125, seed: 95, dark: 6 };
 // between these film seconds the view rides on the real height of the one drone

@@ -2,7 +2,7 @@
 // attitude loop, so it has to lean before it can move and lean back before it can stop.
 //
 // Units are metres and seconds of flight time ("life"). The show clock may run faster than life; the caller passes
-// the flight time that went by and the model cuts it into fixed steps.
+// the flight time that went by and the model cuts it into even steps.
 //
 // Controller, per machine: velocity from a square-root braking curve (the shape autopilots use: linear close in,
 // constant deceleration far out), feed-forward from the moving target, then a velocity loop. Wind is only known
@@ -19,7 +19,7 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
   const T = f3(), T0 = f3(), TV = f3(), TA = f3();   // goal this frame, goal last frame, its velocity and acceleration
   const E = f3(), S = f3();                          // wind estimate, separation push
   const push = f3(), shock = f1();                   // the pointer's gust: air speed at the machine, and how far it lost its place
-  const yaw = f1(), spin = f1(), phase = f1(), arm = f1(), ph = f1(), landed = new Uint8Array(n);
+  const yaw = f1(), spin = f1(), phase = f1(), arm = f1(), firm = f1(), ph = f1(), landed = new Uint8Array(n);
   const HASH = 8192, start = new Int32Array(HASH + 2), order = new Int32Array(n * 2), cell = new Int32Array(n), near = new Float32Array(n * 6); // near: positions in bucket order
   const rest = ground + leg;
   let s = seed * 7919; const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x7fffffff; };
@@ -27,7 +27,7 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
 
   const wind = { x: 1.6, z: 0.5, gust: 0.35, front: 0, amp: 0, width: 60 }; // front: a travelling gust, see step()
   const F = {
-    n, P, V, A, T, arm, yaw, spin, phase, push, shock, landed, wind, rest, time: 0, left: 0,
+    n, P, V, A, T, arm, yaw, spin, phase, push, shock, landed, firm, wind, rest, time: 0, calm: 0, // calm: seconds on the watcher's clock. firm: 1 for a machine in close formation, it keeps its line and whoever crosses it gives way for both
     meanWind: 0, airborne: 0, top: 0, meanSpeed: 0,
     // Put every machine on its goal, at rest.
     place() { P.set(T); T0.set(T); V.fill(0); A.fill(0); TV.fill(0); TA.fill(0); E.fill(0); for (let i = 0; i < n; i++) landed[i] = P[i * 3 + 1] <= rest + 0.02 && P[i * 3 + 2] > shore ? 1 : 0; },
@@ -46,13 +46,13 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
         TV[i] = x; TV[i + 1] = y; TV[i + 2] = z;
       }
     },
-    // Fly dt seconds in fixed steps. The remainder is carried and shown by extrapolation in read().
-    fly(dt, h = 1 / 60) {
-      separate();
-      F.left += dt; const steps = Math.min(8, Math.floor(F.left / h + 1e-6));
-      for (let k = 0; k < steps; k++) step(h, (k + 1) / steps, k === steps - 1);
-      F.left = Math.max(0, Math.min(h, F.left - steps * h)); T0.set(T);
-      return steps;
+    // Fly dt seconds in steps of about h, a whole number of them: a remainder carried over to the next picture would let the lean jump from picture to picture.
+    // seen: how long that is for whoever watches. Each machine's own small gusts keep to the watcher's clock, or they would shake the machines in fast motion.
+    fly(dt, h = 1 / 60, seen = dt) {
+      if (dt < 1e-5) return; separate();
+      const steps = Math.max(1, Math.min(8, Math.ceil(dt / h - 0.25)));
+      for (let k = 0; k < steps; k++) step(dt / steps, (k + 1) / steps, k === steps - 1, seen / steps);
+      T0.set(T);
     },
     windAt(x, y, z, out) { const g = turb(x, y, z, F.time), b = front(x, z); out[0] = wind.x * (1 + wind.gust * g) + b * wind.amp; out[1] = b * wind.amp * 0.06; out[2] = wind.z * (1 + wind.gust * g) + b * wind.amp * 0.18; return out; },
   };
@@ -85,7 +85,7 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
           const dx = x - near[q], dy = y - near[q + 1], dz = z - near[q + 2], d2 = dx * dx + dy * dy + dz * dz;
           if (d2 > R2 || d2 < 1e-6) continue;
           const o = order[m] * 3, d = Math.sqrt(d2), invD = 1 / d, close = -((vx0 - V[o]) * dx + (vy0 - V[o + 1]) * dy + (vz0 - V[o + 2]) * dz) * invD;
-          const w = ((1 - d * invR) * 9 + (close > 0 ? close * 0.5 : 0)) * invD; sx += dx * w; sy += dy * w * 0.7; sz += dz * w;
+          const w = ((1 - d * invR) * 9 + (close > 0 ? close * 0.5 : 0)) * invD * (1 + firm[order[m]] - firm[i]); sx += dx * w; sy += dy * w * 0.7; sz += dz * w;
         }
       }
       const l = sx * sx + sy * sy + sz * sz; if (l > 36) { const m = 6 / Math.sqrt(l); sx *= m; sy *= m; sz *= m; }
@@ -93,11 +93,11 @@ export function createFlight(n, { ground = 1.2, leg = 0.075, shore = 6, seed = 7
     }
   }
 
-  function step(h, frac, last = true) {
-    F.time += h; const t = F.time, { speed, accel, g, drag, up, down } = LIMIT, speed2 = speed * speed, invG2 = 1 / (g * g);
+  function step(h, frac, last, seen) {
+    F.time += h; F.calm += seen; const t = F.time, c = F.calm, { speed, accel, g, drag, up, down } = LIMIT, speed2 = speed * speed, invG2 = 1 / (g * g);
     const lag = 1 - Math.exp(-h / 0.13), est = 1 - Math.exp(-h / 0.9), calm = Math.exp(-h * 3.3), spinUp = 1 - Math.exp(-h / 0.28), spinDn = 1 - Math.exp(-h / 0.7), turn = 1 - Math.exp(-h / 1.1), settle = 1 - Math.exp(-h * 2.2);
     const kp = 1.3, kv = 2.7, ab = 4.4, d0 = ab / (kp * kp), d02 = d0 * d0, wx0 = wind.x, wz0 = wind.z, gu = wind.gust, amp = wind.amp;
-    const t1 = (-t * 0.7 + 400) * K, t2 = (-t * 1.35 + 900) * K, t3 = (t * 1.9 + 900) * K, t4 = (t * 2.1 + 60) * K, t5 = (t * 1.7 + 60) * K;
+    const t1 = (-t * 0.7 + 400) * K, t2 = (-t * 1.35 + 900) * K, t3 = (t * 1.9 + 900) * K, t4 = (c * 2.1 + 60) * K, t5 = (c * 1.7 + 60) * K;
     const k021 = 0.021 * K, k017 = 0.017 * K, k063 = 0.063 * K, k045 = 0.045 * K, k08 = 0.08 * K, k05 = 0.05 * K, k3 = 3 * K, k7 = 7 * K;
     const wFront = wind.front, invW = amp !== 0 ? 1 / wind.width : 0, rest03 = rest + 0.03, rest6 = rest + 6;
     let wsum = 0, air = 0, top = 0, vs = 0;

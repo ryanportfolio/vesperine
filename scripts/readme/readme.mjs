@@ -54,10 +54,10 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 
 | Control | What it does |
 |---|---|
-| Scroll, swipe, <kbd>Space</kbd>, <kbd>↓</kbd> | play |
+| Scroll, swipe, <kbd>Space</kbd>, <kbd>↓</kbd>, or **Start the show** | play |
 | Scroll back, <kbd>↑</kbd> | hold |
 | <kbd>Home</kbd>, <kbd>End</kbd> | go to the start or the end |
-| Click a drone, or **Follow a drone** | fly beside it, <kbd>Esc</kbd> leaves |
+| Click or tap a drone | fly beside it, <kbd>Esc</kbd> leaves |
 | Speaker button | music on or off |
 | \`?open\` | skips the question about sound |
 | \`?n=1792\` | the phone version on any screen |
@@ -82,6 +82,7 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 - It needs WebGL2 with float render targets. Without them the page shows a still picture.
 - It was tested in Chrome and Firefox ESR on Windows. It was not tested on a real phone, in Safari or with a screen reader.
 - If your system asks for reduced motion, each scene is a still until you press play.
+- Following a drone needs a mouse or a finger. The keyboard can do the rest.
 
 ## Credits
 
