@@ -29,7 +29,7 @@ node tools/serve.mjs
 
 Open http://127.0.0.1:8000. You need Node 24 or newer, and nothing else to install or build. The page is the \`site\` folder, ${f.megabytes} MB of plain files and ${f.music} MB of music, so any static server will do. The music loads only if you ask for sound.
 
-Choose sound or no sound, and the first ${f.opening} seconds play by themselves. Then scroll once, and the show runs for ${f.show} seconds. Scroll back to hold it.
+Choose sound or no sound, and the first ${f.opening} seconds play by themselves. One scroll starts the rest, which runs for ${f.show} seconds; you can also scroll right away, which means no sound. Scroll back to hold the show.
 
 ${shot('one', 'One drone parked on wet ground at dusk, its amber lamp lighting the asphalt, a bridge and a city behind it')}
 

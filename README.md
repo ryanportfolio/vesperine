@@ -23,7 +23,7 @@ node tools/serve.mjs
 
 Open http://127.0.0.1:8000. You need Node 24 or newer, and nothing else to install or build. The page is the `site` folder, 1.1 MB of plain files and 2.0 MB of music, so any static server will do. The music loads only if you ask for sound.
 
-Choose sound or no sound, and the first 11 seconds play by themselves. Then scroll once, and the show runs for 90 seconds. Scroll back to hold it.
+Choose sound or no sound, and the first 11 seconds play by themselves. One scroll starts the rest, which runs for 90 seconds; you can also scroll right away, which means no sound. Scroll back to hold the show.
 
 <img alt="One drone parked on wet ground at dusk, its amber lamp lighting the asphalt, a bridge and a city behind it" src="assets/img/one.jpg" width="100%">
 
