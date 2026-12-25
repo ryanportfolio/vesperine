@@ -2,9 +2,11 @@
 <meta charset="utf-8">
 <title>Bake</title>
 <!-- Opened by tools/bake.mjs. It works in a page because a canvas is what turns the font into a picture. -->
-<style>@font-face{font-family:Mona;src:url(../site/fonts/mona-sans.woff2);font-weight:200 900;font-stretch:75% 125%}</style>
+<!-- The font is only needed here. The page itself has the places of the lights and never loads it. -->
+<style>@font-face{font-family:"Mea Culpa";src:url(fonts/MeaCulpa-Regular.ttf)}</style>
 <script type="module">
 import { buildText } from './letters.js';
+import { replan } from './replan-geese.mjs';
 import { assign, stagger, flightPlan } from '../site/js/parts/match.js';
 import { fieldGrid, wordCount, ring, sheet, SPAN } from '../site/js/show.js';
 import { build as buildGeese } from '../site/js/parts/geese.js';
@@ -14,13 +16,44 @@ import { build as buildSeedhead } from '../site/js/parts/seedhead.js';
 const DEPTH = -300; // the figures stand this far out over the water; positions are stored relative to it
 const EYE = [0, 3, 10]; // where the visitor stands on the bank
 
+// Makes the amber drone the whole dot of the i. `seat` is its place in the word, the number SEATS in site/js/show.js has for
+// the name. The lights that drew the dot are put behind lights of the letters, on the same line of sight from the bank.
+function dotOf({ rest: P, kind, info }, seat) {
+  // Lights closer than this belong together, which splits the word into connected pieces.
+  const m = kind.length, near = (info.spacing * 2.7) ** 2, piece = new Int32Array(m).fill(-1), pieces = [];
+  for (let s = 0; s < m; s++) if (piece[s] < 0) {
+    const members = [s]; piece[s] = pieces.length;
+    for (let k = 0; k < members.length; k++) for (let j = 0, a = members[k] * 3; j < m; j++) {
+      if (piece[j] < 0 && (P[j * 3] - P[a]) ** 2 + (P[j * 3 + 1] - P[a + 1]) ** 2 < near) { piece[j] = piece[s]; members.push(j); }
+    }
+    pieces.push(members);
+  }
+  const box = (members) => {
+    const x = members.map((i) => P[i * 3]), y = members.map((i) => P[i * 3 + 1]);
+    return { members, x0: Math.min(...x), x1: Math.max(...x), y0: Math.min(...y), y1: Math.max(...y) };
+  };
+  // The dot is the highest piece that is small, a few lights and less than 15 m either way.
+  const dot = pieces.map(box).filter((b) => b.members.length > 2 && b.x1 - b.x0 < 15 && b.y1 - b.y0 < 15).sort((a, b) => b.y1 - a.y1)[0];
+  if (!dot) throw new Error('This word has no dot of an i for the amber drone. Take one that has, or add "seat":null');
+
+  const own = piece[dot.members[0]];
+  for (const i of dot.members) {
+    let j = i; for (let hops = 0; piece[j] === own; hops++) j = (hops < 99 ? j * 7 + 13 : j + 1) % m; // any light of a letter
+    P[i * 3] = P[j * 3] * 1.04; P[i * 3 + 1] = P[j * 3 + 1] * 1.04 - 0.2; P[i * 3 + 2] = DEPTH - 12;
+  }
+  // Whoever stood on the seat takes one of the places that are free now.
+  const free = dot.members[0]; P.copyWithin(free * 3, seat * 3, seat * 3 + 3); kind[free] = kind[seat];
+  P.set([(dot.x0 + dot.x1) / 2, (dot.y0 + dot.y1) / 2, DEPTH], seat * 3);
+  return `${dot.members.length} lights, now one, at ${P[seat * 3].toFixed(1)}, ${P[seat * 3 + 1].toFixed(1)}`;
+}
+
 // Returns the bytes of show-<n>.bin as base64, and a log. The layout is the one unpack() in site/js/show.js reads:
 //   Int16  n * 3   places in the word: x, y, z in centimetres
 //   Int16  n * 5   for the name, geese, whale, seedhead and field: which slot of the figure each drone flies to
 //   Uint8  n       what each place in the word is: 0 outline, 1 hairline, 2 fill, 3 ring
 //   Uint8  n * 5   for the way home, geese, whale, seedhead and field: when each drone leaves, 0 to 255
-window.bake = async (n, { text, weight, stretch, width, center, tracking, thin }) => {
-  await document.fonts.load('400 40px Mona');
+window.bake = async (n, { text, width, center, tracking, thin, seat }) => {
+  await document.fonts.load('400 40px "Mea Culpa"');
   const log = [], own = Int32Array.from({ length: n }, (_, i) => i);
 
   // The parked field, and the same field as a rising slope once it is in the air.
@@ -32,11 +65,12 @@ window.bake = async (n, { text, weight, stretch, width, center, tracking, thin }
   }
 
   // Two machines in three fly the word, the others the ring around it.
-  const lettered = wordCount(n), letters = buildText(text, { font: 'Mona', weight, stretch, n: lettered, width, center, seed: 1, tracking, thin });
+  const lettered = wordCount(n), letters = buildText(text, { font: 'Mea Culpa', n: lettered, width, center, seed: 1, tracking, thin });
+  const dot = seat == null ? 'left as it is' : dotOf(letters, seat);
   const word = new Float32Array(n * 3), kind = new Uint8Array(n).fill(3);
   word.set(letters.rest); kind.set(letters.kind);
   for (let i = lettered; i < n; i++) ring(i - lettered, n - lettered, 0, word, i * 3);
-  log.push(`word: ${JSON.stringify(letters.info)}`);
+  log.push(`word: ${JSON.stringify(letters.info)}`, `dot of the i: ${dot}`);
 
   const geese = buildGeese(n, 1), whale = buildWhale(n, 1), seedhead = buildSeedhead(n, 1), gains = new Float32Array(n);
   const at = (figure, u) => { const P = new Float32Array(n * 3); figure.pose(0, u, P, gains, EYE); return P; };
@@ -51,6 +85,8 @@ window.bake = async (n, { text, weight, stretch, width, center, tracking, thin }
   // Each leg starts from where the leg before it left every drone, so the chain has to be worked out in order.
   const toWord = leg('field to word', pad, word, 0.4);
   const home = stagger(pick(word, toWord.map), pad, own, { spread: 0.4, f: toWord.f });
+  // The takeoff ends in another shape than this slope. Who flies from there to the geese is settled by replan below; the slope
+  // only gives the later legs their start.
   const toGeese = leg('slope to geese', slope, at(geese, SPAN.geese[0]), 0.45);
   const toWhale = leg('geese to whale', pick(at(geese, SPAN.geese[1]), toGeese.map), at(whale, SPAN.whale[0]), 0.4, [-1, 0, 0]);
   const toSeedhead = leg('whale to seedhead', pick(at(whale, SPAN.whale[1]), toWhale.map), at(seedhead, 0), 0.4);
@@ -64,7 +100,8 @@ window.bake = async (n, { text, weight, stretch, width, center, tracking, thin }
 
   const all = new Uint8Array(wide.byteLength + narrow.length);
   all.set(new Uint8Array(wide.buffer)); all.set(narrow, wide.byteLength);
-  let s = ''; for (let i = 0; i < all.length; i += 8192) s += String.fromCharCode(...all.subarray(i, i + 8192));
+  const done = replan(all.buffer, n); log.push(done.log);
+  let s = ''; for (let i = 0; i < done.data.length; i += 8192) s += String.fromCharCode(...done.data.subarray(i, i + 8192));
   return { data: btoa(s), log };
 };
 window.ready = true;

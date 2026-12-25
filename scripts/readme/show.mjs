@@ -1,5 +1,5 @@
 // Runs the page's own code without a browser and hands out where each drone is.
-// opening(n): the first 11 seconds, second by second. evening(n): the 70 seconds after the first scroll.
+// opening(n): the first 11 seconds, second by second. evening(n): the show after the first scroll.
 import { readFileSync } from 'node:fs';
 import * as show from '../../site/js/show.js';
 import { createRoute } from '../../site/js/route.js';

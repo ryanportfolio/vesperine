@@ -18,9 +18,10 @@ for (const [name, draw] of [['hero', hero], ['evening', eveningPanel], ['lean', 
   for (const [t, theme] of Object.entries(THEMES)) for (const narrow of [false, true]) made.set(`assets/${name}${narrow ? '-narrow' : ''}-${t}.svg`, await draw(theme, narrow));
 
 const evening = await fly(), files = readdirSync(join(root, 'site'), { recursive: true }).map((f) => join(root, 'site', f)).filter((f) => statSync(f).isFile());
+const size = (list) => (list.reduce((s, f) => s + statSync(f).size, 0) / 1e6).toFixed(1), isMusic = (f) => f.endsWith('.mp3');
 const facts = {
   opening: Math.round(COME.end / COME.rate), show: Math.round(evening.seconds), top: Math.round(evening.top),
-  megabytes: (files.reduce((s, f) => s + statSync(f).size, 0) / 1e6).toFixed(1),
+  megabytes: size(files.filter((f) => !isMusic(f))), music: size(files.filter(isMusic)),
   licence: existsSync(join(root, 'LICENSE')) ? read('LICENSE').split('\n')[0].trim() : '',
 };
 const text = readme(facts); made.set('README.md', text);

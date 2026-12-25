@@ -12,7 +12,6 @@
 // lean runs up the stem, so the foot leads and the globe follows. Each seed answers as a lighter, quicker spring at the moment the
 // front reaches it; its stalk bends towards the tip, and the rays of its tuft trail further the further out they are.
 import { rng } from './gl.js';
-import { Hash } from './match.js';
 
 export const SECONDS = 38, HIT = 3, DROP = 20;
 const FOOT = [0, 3.2, -300], STEM = 88, CORE = 7.6, WD = (() => { const l = Math.hypot(1, 0.24); return [1 / l, 0, 0.24 / l]; })();
@@ -41,7 +40,8 @@ export function windAt(u, t = 0, x = 0) {
 // The wind the figure is answering: the same table that bends the stem, so the number and the picture agree.
 export const feltAt = (u) => 0.6 + 13.4 * Math.max(0.07, look(lean, u * SECONDS - 1.15) + CALM);
 
-export function build(n = 4096, seed = 1) {
+export function* buildSteps(n = 4096, seed = 1) {
+  let y0 = performance.now(); const tick = () => performance.now() - y0 > 6;
   const R = rng(seed * 977 + 5), big = n >= 3000, HUB = big ? 43 : 38, LONG = big ? 6.4 : 8.3, LOUD = big ? 1 : 2; // fewer lights: fewer, larger tufts on a smaller globe, a little brighter
   // how many lights each part gets
   const nStem = Math.round(big ? 132 : 40 + n * 0.02), nCore = Math.round(Math.min(160, n * 0.06)), leaves = big ? 10 : 8, per = big ? 5 : 3, nLeaf = leaves * per;
@@ -120,32 +120,65 @@ export function build(n = 4096, seed = 1) {
   // --- keep the machines apart. The drawing as seen from the bank is fixed; what is free is how far out along its line of sight
   // each light flies. One after another, every light takes the depth nearest to its true one at which it stays WANT metres
   // clear of all lights placed before it, at 68 moments of the gust, the flutter at full strain and the idle motion.
-  const WANT = 1.86, M = 68, NEARBY = 26, G = new Float32Array(n), at = [], ray = [], eye = BANK, from = [], other = [], when = [], rank = new Int32Array(n);
+  const WANT = 1.86, M = 68, NEARBY = 26, G = new Float32Array(n), at = [], ray = [], eye = BANK, rank = new Int32Array(n);
   const order = Array.from({ length: n }, (_, k) => k).sort((x, y) => (kind[y] === 1 || kind[y] === 2) - (kind[x] === 1 || kind[x] === 2) || x - y); order.forEach((k, r) => { rank[k] = r; });
-  const PX = new Float32Array(n), PY = new Float32Array(n), flat = new Float32Array(n), hash = new Hash(n);
+  const PX = new Float32Array(n), PY = new Float32Array(n);
+  let hs = 1; while (hs < n * 2) hs <<= 1; const hMask = hs - 1, hHead = new Int32Array(hs), hNext = new Int32Array(n), hCx = new Int32Array(n), hCy = new Int32Array(n), invW = 1 / WANT, W2 = WANT * WANT;
+  const hKey = (x, y) => ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) & hMask;
+  const NB = [[0, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  let pCap = n * 24, pLen = 0, from = new Int32Array(pCap), other = new Int32Array(pCap), when = new Uint8Array(pCap);
+  const pushPair = (a, b, m) => {
+    if (pLen === pCap) { const nc = pCap * 2, g = (u, T) => { const v = new T(nc); v.set(u); return v; }; from = g(from, Int32Array); other = g(other, Int32Array); when = g(when, Uint8Array); pCap = nc; }
+    from[pLen] = a; other[pLen] = b; when[pLen] = m; pLen++;
+  };
   for (let m = 0; m < M; m++) {
     const u = m < 5 ? 0 : m < 14 ? (HIT + 7 + m - 5) / SECONDS : (HIT + 0.4 + ((SECONDS - HIT - 1) * (m - 14)) / (M - 15)) / SECONDS, P = new Float32Array(n * 3), V = new Float32Array(n * 3); pose(m < 5 ? m * 2.3 : m < 14 ? (m - 5) * 1.35 : u * SECONDS, u, P, G, eye);
-    for (let k = 0; k < n; k++) { const o = k * 3, x = P[o] - BANK[0], y = P[o + 1] - BANK[1], z = P[o + 2] - BANK[2], l = 1 / Math.sqrt(x * x + y * y + z * z); V[o] = x * l; V[o + 1] = y * l; V[o + 2] = z * l; PX[k] = (x / z) * 275; PY[k] = (y / z) * 275; }
-    at.push(P); ray.push(V); hash.fill(PX, PY, flat, WANT);
-    hash.pairs((p, r) => { const x = PX[p] - PX[r], y = PY[p] - PY[r]; if (x * x + y * y > WANT * WANT || Math.abs(P[p * 3 + 2] - P[r * 3 + 2]) > NEARBY) return; const late = rank[p] > rank[r]; from.push(late ? p : r); other.push(late ? r : p); when.push(m); });
-  }
-  const first = new Int32Array(n + 1), list = new Int32Array(from.length); for (const k of from) first[k + 1]++; for (let k = 0; k < n; k++) first[k + 1] += first[k]; { const w = first.slice(); from.forEach((k, j) => { list[w[k]++] = j; }); }
-  const shift = new Float32Array(n); let deep = 0;
-  for (const k of order) {
-    const ban = [], o = k * 3, fixed = kind[k] === 1 || kind[k] === 2;
-    for (let q = first[k]; q < first[k + 1]; q++) {
-      const j = other[list[q]] * 3, m = when[list[q]], P = at[m], V = ray[m], s = shift[j / 3], x = P[o] - P[j] - V[j] * s, y = P[o + 1] - P[j + 1] - V[j + 1] * s, z = P[o + 2] - P[j + 2] - V[j + 2] * s;
-      const b = x * V[o] + y * V[o + 1] + z * V[o + 2], d = b * b - (x * x + y * y + z * z - WANT * WANT); if (d > 0) { const e = Math.sqrt(d); ban.push([-b - e, -b + e]); }
+    hHead.fill(-1);
+    for (let k = 0; k < n; k++) { const o = k * 3, x = P[o] - BANK[0], y = P[o + 1] - BANK[1], z = P[o + 2] - BANK[2], l = 1 / Math.sqrt(x * x + y * y + z * z); V[o] = x * l; V[o + 1] = y * l; V[o + 2] = z * l; const px = PX[k] = (x / z) * 275, py = PY[k] = (y / z) * 275, cx = hCx[k] = Math.floor(px * invW), cy = hCy[k] = Math.floor(py * invW), h = hKey(cx, cy); hNext[k] = hHead[h]; hHead[h] = k; }
+    at.push(P); ray.push(V);
+    for (let i = 0; i < n; i++) {
+      const cx0 = hCx[i], cy0 = hCy[i], xi0 = PX[i], yi0 = PY[i], zi0 = P[i * 3 + 2], ri = rank[i];
+      for (let d = 0; d < 5; d++) {
+        const own = d === 0, x = cx0 + NB[d][0], y = cy0 + NB[d][1];
+        for (let j = hHead[hKey(x, y)]; j >= 0; j = hNext[j]) {
+          if ((own && j >= i) || hCx[j] !== x || hCy[j] !== y) continue;
+          const dx = xi0 - PX[j], dy = yi0 - PY[j];
+          if (dx * dx + dy * dy > W2 || Math.abs(zi0 - P[j * 3 + 2]) > NEARBY) continue;
+          if (ri > rank[j]) pushPair(i, j, m); else pushPair(j, i, m);
+        }
+      }
     }
-    if (fixed || !ban.length) continue;
-    ban.sort((p, r) => p[0] - r[0]); let up = 0, down = 0; for (const [p, r] of ban) if (p < up && r > up) up = r;
-    for (let again = true; again;) { again = false; for (let j = ban.length - 1; j >= 0; j--) if (ban[j][0] < down && ban[j][1] > down) { down = ban[j][0]; again = true; } }
+    if ((m & 3) === 3 && tick()) { yield; y0 = performance.now(); }
+  }
+  const first = new Int32Array(n + 1), list = new Int32Array(pLen); for (let j = 0; j < pLen; j++) first[from[j] + 1]++; for (let k = 0; k < n; k++) first[k + 1] += first[k]; { const w = first.slice(); for (let j = 0; j < pLen; j++) list[w[from[j]]++] = j; }
+  const shift = new Float32Array(n); let deep = 0;
+  let bCap = 256, bLo = new Float32Array(bCap), bHi = new Float32Array(bCap), bIdx = new Int32Array(bCap);
+  for (let oi = 0; oi < order.length; oi++) {
+    const k = order[oi];
+    const fixed = kind[k] === 1 || kind[k] === 2; if (fixed) continue;
+    const o = k * 3, f0 = first[k], f1 = first[k + 1]; if (f0 === f1) continue;
+    let bn = 0;
+    for (let q = f0; q < f1; q++) {
+      const idx = list[q], j0 = other[idx], j = j0 * 3, m = when[idx], P = at[m], V = ray[m], s = shift[j0], x = P[o] - P[j] - V[j] * s, y = P[o + 1] - P[j + 1] - V[j + 1] * s, z = P[o + 2] - P[j + 2] - V[j + 2] * s;
+      const b = x * V[o] + y * V[o + 1] + z * V[o + 2], d = b * b - (x * x + y * y + z * z - W2);
+      if (d > 0) {
+        if (bn === bCap) { bCap *= 2; const g = (u, T) => { const v = new T(bCap); v.set(u); return v; }; bLo = g(bLo, Float32Array); bHi = g(bHi, Float32Array); bIdx = g(bIdx, Int32Array); }
+        const e = Math.sqrt(d); bLo[bn] = -b - e; bHi[bn] = -b + e; bIdx[bn] = bn; bn++;
+      }
+    }
+    if (!bn) continue;
+    // insertion sort on small bn (typical 1..20)
+    for (let a = 1; a < bn; a++) { const lo = bLo[a], hi = bHi[a]; let j = a - 1; while (j >= 0 && bLo[j] > lo) { bLo[j + 1] = bLo[j]; bHi[j + 1] = bHi[j]; j--; } bLo[j + 1] = lo; bHi[j + 1] = hi; }
+    let up = 0, down = 0; for (let j = 0; j < bn; j++) if (bLo[j] < up && bHi[j] > up) up = bHi[j];
+    for (let again = true; again;) { again = false; for (let j = bn - 1; j >= 0; j--) if (bLo[j] < down && bHi[j] > down) { down = bLo[j]; again = true; } }
     shift[k] = up < -down || (up === -down && k & 1) ? up : down; deep = Math.max(deep, Math.abs(shift[k]));
+    if ((oi & 255) === 255 && tick()) { yield; y0 = performance.now(); }
   }
   for (let k = 0; k < n; k++) { const P = at[0], o = k * 3; depth[k] = shift[k] / Math.hypot(P[o] - BANK[0], P[o + 1] - BANK[1], P[o + 2] - BANK[2]); }
   stream = true;
   return { name: 'seedhead', count: n, size: [2 * HUB + 14, HUB + 103, 2 * HUB + 14], loop: 0, seconds: SECONDS, tint, kind, info: { seeds, front: plan.filter((p) => p.k < RIM.k && p.q === FRONT.q).length, depth: +deep.toFixed(1), depthMean: +(shift.reduce((v, x) => v + Math.abs(x), 0) / n).toFixed(2), stem: nStem, core: nCore }, pose };
 }
+export function build(n = 4096, seed = 1) { const it = buildSteps(n, seed); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }

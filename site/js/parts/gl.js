@@ -73,10 +73,11 @@ export const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s 
 // Even frame pacing, never above 60 fps: 60 -> 60, 100 -> 50, 120 -> 60, 144 -> 48.
 export function pacer() {
   let last = 0, n = 0, div = 1; const gaps = [];
-  return (now) => {
+  const tick = (now) => {
     if (last) { gaps.push(now - last); if (gaps.length > 24) gaps.shift(); }
     last = now;
-    if (gaps.length >= 12 && n % 12 === 0) { const hz = 1000 / [...gaps].sort((a, b) => a - b)[gaps.length >> 1]; div = Math.max(1, Math.ceil(hz / 61.5)); }
+    if (gaps.length >= 12 && n % 12 === 0) { const hz = 1000 / [...gaps].sort((a, b) => a - b)[gaps.length >> 1]; div = Math.max(1, Math.ceil(hz / 61.5)); tick.aim = div > 1 ? (div * 1000) / hz : 0; }
     return n++ % div === 0;
   };
+  tick.aim = 0; return tick; // aim: milliseconds from one drawn picture to the next where display frames are left out, 27 at 75 Hz
 }

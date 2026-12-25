@@ -3,10 +3,13 @@
 // For any film second this module gives every machine a goal, a light level, a colour and a rotor state.
 import { ease } from './parts/match.js';
 import { createOpening, starLamp, COME } from './opening.js';
+import { createFlock } from './flock.js';
+import { createDusk, DUSK } from './dusk.js';
+import { createDepart } from './depart.js';
 export { COME, starLamp };
 
 // Seconds each part takes near real flight limits (tools/bake.mjs prints the shortest safe leg between two figures).
-export const LONG = { name: 5, home: 38, one: 17, lift: 19, out: 42, geese: 16, turn: 25, whale: 54, away: 20, seed: 38, down: 48, dark: 22 };
+export const LONG = { name: 5, home: 38, one: 17, lift: DUSK.end, out: 42, geese: 16, turn: 25, whale: 54, away: 20, seed: 38, down: 48, dark: 22 };
 export const SPAN = { geese: [0, 0.6], whale: [0.07, 1.035], seedhead: [0, 1] }; // which part of each figure's own time the evening shows
 export const FILM = {}; { let t = 0; for (const k in LONG) { FILM[k] = t; t += LONG[k]; } FILM.end = t; }
 export const clamp = (x) => (x < 0 ? 0 : x > 1 ? 1 : x), smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
@@ -15,16 +18,17 @@ const LUM = { name: 1, geese: 1.2, whale: 1.15, seedhead: 1.8 }; // the figures 
 const DEEP = [0.10, 0.36, 1]; // a lamp that shines into the water from just above it: the whale before it comes up and after it falls
 const STANDBY = [1, 0.70, 0.38]; // the lamp on the ground and on the way home: warm white
 export const AMBER = [1, 0.33, 0.03]; // the one lamp of the evening that is not like the others
-// The amber machine is the one on the pad of "One drone". SEATS: its place in each figure: the dot of the i, the eye of the goose the camera meets, the whale's near eye, a seed of a low clump. dot: where the dot stands, and the machines that used to draw it.
+// The name is lettered in Mea Culpa by Robert Leuschke (OFL); only the places of the lamps are kept, in data/.
+// The amber machine is the one on the pad of "One drone". SEATS: its place in each figure: the dot of the i, the eye of the goose the camera meets, the whale's near eye, a seed of a low clump. The bake puts its seat in the name on the dot, as the only lamp there.
 const SEATS = {
-  4096: { name: 265, geese: 614, whale: 0, seedhead: 2529, dot: [57.6, 95.2, -300], stem: 28, off: [258, 259, 260, 261, 262, 263, 264, 266, 267, 268, 269, 270, 271, 272, 1707, 1709, 1712, 1713, 1714, 1715, 1716, 1717, 1718, 1720, 1721] },
-  1792: { name: 175, geese: 390, whale: 0, seedhead: 1080, dot: [39.3, 94.6, -300], stem: 16, off: [172, 173, 174, 176, 177, 178, 179, 180, 181] },
+  4096: { name: 265, geese: 614, whale: 0, seedhead: 2529 },
+  1792: { name: 175, geese: 390, whale: 0, seedhead: 1080 },
 };
 // The blackout, in film seconds after F.down: the other lamps go out, the amber one hangs alone, it drops, and it is down. way: how long it falls.
 export const HUSH = { off: 0.4, drop: 7, way: 20, at: [-4, 9, -76] }; // at: where it hangs
 export const hushAt = (f) => smooth((f - FILM.down + 10) / 7) * (1 - smooth((f - FILM.down - 14) / 12)); // how far the wind has died down around it
 // The one cruising speed. Visitors judge speed by the picture, not by film seconds: where the camera covers much ground or the machines come close the film runs slower. [film second, film seconds a second].
-export const TEMPO = [[0,6],[8,4.4],[15,4.2],[20,7.5],[24,9.6],[31,9.2],[36,6],[47,4.6],[56,3.4],[68,3.6],[80,4.6],[88,7.4],[95,9.5],[104,9],[110,6.6],[116,4.6],[121,4.3],[128,4.5],[135,3.9],[139.5,7.6],[155,8.2],[159.2,3.2],[161,2.2],[165.6,2.4],[169.5,4.6],[176,4.7],[204,4.6],[216,8],[232,8],[242,3.8],[250,2.9],[256,3],[261,4.5],[267,5],[272,3.6],[274,3.1],[281,3.1],[285,5.4],[291,8.8],[306,9],[314,7.2],[321,6],[332,4.4],[344,4.8]];
+export const TEMPO = [[0,6],[8,4.4],[15,4.2],[20,7.5],[24,9.6],[31,9.2],[36,6],[47,4.6],[56,3.4],[68,3.6],[76,3],[83,2.5],[90,2],[96,2.1],[103,2.7],[108,1.9],[113,1.9],[119,3],[124,4.4],[133,7.4],[140,9.5],[149,9],[155,6.6],[161,4.6],[166,4.3],[173,4.5],[180,3.9],[184.5,7.6],[200,8.2],[204.2,3.2],[206,2.2],[210.6,2.4],[214.5,4.6],[221,4.7],[249,4.6],[261,8],[277,8],[287,3.8],[295,2.9],[301,3],[306,4.5],[312,5],[317,3.6],[319,3.1],[326,3.1],[330,5.4],[336,8.8],[351,9],[359,7.2],[366,6],[377,4.4],[389,4.8]];
 // v is the share of that speed, -1 to 1. gain: how fast it may change, a second; soft: rounds the corners of that; brake and near: the curve on which it comes to rest at a stop.
 export const PACE = { gain: 1, soft: 0.18, brake: 0.85, near: 0.8 };
 const CELL = 0.25, LAPS = Math.round(FILM.end / CELL), tempo = new Float64Array(LAPS + 2), trip = new Float64Array(LAPS + 2); // worked out once: the speed at every quarter of a film second, and the seconds of cruising from the start to there
@@ -50,42 +54,25 @@ export function unpack(buf, n) {
   names.forEach((k, j) => { perms[k] = Uint16Array.from(a.subarray(n * (3 + j), n * (4 + j))); });
   ['home', 'geese', 'whale', 'seedhead', 'field'].forEach((k, j) => { delays[k] = Float32Array.from(b.subarray(n * (1 + j), n * (2 + j)), (v) => v / 255); });
   const at = SEATS[n], h = fieldGrid(n).hero; // the amber machine changes places with whoever was baked for its seat
-  if (at) { for (const k of names) { const p = perms[k], slot = k === 'field' ? h : at[k], j = p.indexOf(slot); p[j] = p[h]; p[h] = slot; } delays.geese[h] = 0.6; /* in the middle of the flock */ rest.set(at.dot, at.name * 3); at.off.forEach((s, i) => { rest[s * 3] = (at.dot[0] + (i & 1 ? 0.9 : -0.9)) * 1.04; rest[s * 3 + 1] = (at.dot[1] - 9.5 - (i * at.stem) / at.off.length) * 1.04 - 0.2; rest[s * 3 + 2] = -312; }); } // one lamp is the whole dot; the others stand behind the stem of the i
+  if (at) { for (const k of names) { const p = perms[k], slot = k === 'field' ? h : at[k], j = p.indexOf(slot); p[j] = p[h]; p[h] = slot; } }
   return { rest, kind: b.slice(0, n), perms, delays };
 }
 // Amber is a darker colour than white: the farther away, the more it needs to be found.
 export const amberAt = (far, near = 55) => 0.95 + Math.min(5.5, far / near);
 
-// Two machines in three fly the word. The rest fly a wide tilted ring around it: over the top far out, then low across
-// the water in front of the bank, close enough to see the airframes. kind: 0 outline, 1 hairline, 2 fill, 3 ring.
+// Two machines in three fly the word, the rest perform round it (flock.js). kind: 0 outline, 1 hairline, 2 fill, 3 loose.
 export const wordCount = (n) => Math.round(n * 0.66);
-const RING = (() => {
-  const N = 720, at = (k) => { const a = (k / N) * Math.PI * 2, s = Math.sin(a), near = (s + 1) / 2; return [-215 * Math.cos(a), 5.2 + 131 * Math.pow(1 - near, 1.3), -174 + 168 * s]; }, P = new Float32Array((N + 1) * 3), L = new Float32Array(N + 1);
-  for (let k = 0; k <= N; k++) { P.set(at(k), k * 3); if (k) L[k] = L[k - 1] + Math.hypot(P[k * 3] - P[k * 3 - 3], P[k * 3 + 1] - P[k * 3 - 2], P[k * 3 + 2] - P[k * 3 - 1]); }
-  const M = 2048, E = new Float32Array((M + 1) * 6); for (let m = 0, k = 0; m <= M; m++) { const d = (m / M) * L[N]; while (k < N - 1 && L[k + 1] < d) k++; const q = (d - L[k]) / (L[k + 1] - L[k]), o = m * 6; for (let c = 0; c < 3; c++) { E[o + c] = P[k * 3 + c] + (P[k * 3 + 3 + c] - P[k * 3 + c]) * q; } const tx = P[k * 3 + 3] - P[k * 3], tz = P[k * 3 + 5] - P[k * 3 + 2], l = Math.hypot(tx, tz) || 1; E[o + 3] = tz / l; E[o + 5] = -tx / l; }
-  return { E, M, length: L[N] };
-})();
-export function ring(j, m, t, P, o, own) { // machine j of m; own: how each one flies off its place, so that flights form (flights, below)
-  const LANES = 5, lane = j % LANES, row = (j / LANES) | 0, rows = Math.ceil(m / LANES), h = Math.sin(j * 12.9898) * 43758.5453, r = h - Math.floor(h), v = 5.6;
-  let s = ((row + lane * 0.37 + r * 0.45) / rows + (v * t) / RING.length + (own ? own.along[j] : 0)) % 1; if (s < 0) s += 1; const x = s * RING.M, k = Math.min(RING.M - 1, x | 0), q = x - k, a = k * 6, E = RING.E, w = (lane - 2) * 2.3 + (r - 0.5) * 1.5 + (own ? own.side[j] : 0), y = Math.sin(j * 1.7 + t * 0.35) * 0.35 + (((lane * 2) % 5) - 2) * 0.62 + (r - 0.5) * 0.7 + (own ? own.up[j] : 0);
-  P[o] = E[a] + (E[a + 6] - E[a]) * q + E[a + 3] * w; P[o + 1] = E[a + 1] + (E[a + 7] - E[a + 1]) * q + y; P[o + 2] = E[a + 2] + (E[a + 8] - E[a + 2]) * q + E[a + 5] * w; return s;
-}
-// The ring is flown by flights of 3 to 35 machines, each with its own colour, brightness, height and circle: some close behind each other in a wedge, some loose.
-const FLIGHTS = [[1, 0.78, 0.52], [0.52, 0.72, 1], [1, 0.52, 0.52], [0.86, 0.92, 1], [0.66, 0.54, 1], [1, 0.68, 0.40], [0.50, 0.84, 0.94]];
-function flights(m) {
-  const own = { along: new Float32Array(m), side: new Float32Array(m), up: new Float32Array(m), lum: new Float32Array(m), hue: new Uint8Array(m) }, rows = Math.ceil(m / 5), gap = RING.length / rows, h = (i) => { const s = Math.sin(i * 78.233 + 1.7) * 43758.5453; return s - Math.floor(s); }; let g = 0;
-  for (let a = 0; a < rows; g++) { const c = Math.min(rows - a, 1 + Math.floor(Math.pow(h(g), 1.6) * 7)), mid = a + (c - 1) / 2, step = Math.min(gap, 2.9 + 1.6 * h(g + 50)), wedge = h(g + 90) > 0.4 ? 1.7 : 0, side = 17 * h(g + 130), up = -1.6 + 0.12 * side + 1.4 * h(g + 170), lum = 0.5 + 0.75 * h(g + 210);
-    for (let j = a * 5; j < Math.min(m, (a + c) * 5); j++) { const row = (j / 5) | 0, r0 = Math.sin(j * 12.9898) * 43758.5453, r = r0 - Math.floor(r0); own.along[j] = (-(row - mid) * (gap - step) - r * 0.35 * gap - Math.abs((j % 5) - 2) * wedge) / RING.length; own.side[j] = side; own.up[j] = up; own.lum[j] = lum; own.hue[j] = (g * 3 + (h(g + 250) > 0.6 ? 1 : 0) + ((j % 5) % 2 && h(g + 290) > 0.4 ? 2 : 0)) % FLIGHTS.length; }
-    a += c; }
-  return own;
-}
+// Flight seconds for each of the visitor's while the name stands: wings and bells beat faster than life, on the machines' own limits.
+export const STAGE = 2;
+// Where the bake (tools/bake.html) takes machine j of the m loose ones to be; in truth they are somewhere else at every moment.
+export function ring(j, m, t, P, o) { const y = 1 - (2 * (j + 0.5)) / m, r = Math.sqrt(1 - y * y), a = j * 2.39996; P[o] = 150 * r * Math.cos(a); P[o + 1] = 60 + 36 * y; P[o + 2] = -345 + 45 * r * Math.sin(a); }
 export function word({ rest, kind }, n) {
   const tint = new Float32Array(n * 3), base = [0.98, 1.05, 0.74], TAU = Math.PI * 2; for (let i = 0; i < n; i++) { const k = kind[i]; tint.set(k === 3 ? [0.50, 0.74, 1] : k === 2 ? [1, 0.76, 0.46] : [1, 0.80, 0.52], i * 3); } const dot = SEATS[n]?.name ?? -1; if (dot >= 0) tint.set(AMBER, dot * 3);
-  const nw = wordCount(n), m = n - nw, own = flights(m); for (let i = nw; i < n; i++) tint.set(FLIGHTS[own.hue[i - nw]], i * 3);
-  const opening = dot >= 0 ? createOpening({ n, nw, rest, tint, hero: dot, ringAt: (i, P, o) => ring(i - nw, m, 16, P, o, own) }) : null;
-  const fig = { name: 'name', count: n, tint, age: 1e9, star: opening?.star, make: opening?.make, pose(t, u, P, G) { // age: flight seconds since first light
+  const nw = wordCount(n), m = n - nw; let flock = null; const loose = () => (flock ||= createFlock(m, rest, nw)); // made when it is first seen: the page itself hardly ever needs it
+  const opening = dot >= 0 ? createOpening({ n, nw, rest, tint, hero: dot, loose() { const P = new Float32Array(n * 3); loose().pose(8.2, P, new Float32Array(n), new Float32Array(n * 3), nw); return P; } }) : null;
+  const fig = { name: 'name', count: n, tint, age: 1e9, kind, star: opening?.star, make() { opening?.make(); loose(); }, pose(t, u, P, G) { // age: flight seconds since first light
     const a1 = (TAU * t) / 12, a2 = (TAU * t) / 16, run = ((t * 0.075) % 1.35) * 420 - 230; // a gleam that crosses the word every 18 s
-    for (let i = nw; i < n; i++) { const s = ring(i - nw, m, t, P, i * 3, own); G[i] = (0.42 + 0.34 * Math.pow(0.5 + 0.5 * Math.sin(s * TAU * 5 - t * 0.5), 2)) * own.lum[i - nw] * (0.5 + 0.5 * smooth((P[i * 3 + 1] - 12) / 40)); } // those by the water, near the lens, burn lower than the word
+    if (fig.age > 4.6 * COME.rate) loose().pose(t, P, G, tint, nw); // before that they are petals
     for (let i = 0, j = 0; i < nw; i++, j += 3) { const x = rest[j], y = rest[j + 1], s = Math.sin(x * 0.026 - a1 + y * 0.01), c = Math.sin(x * 0.017 + a2 + 1.3), d = (x + y * 0.4 - run) / 20; P[j] = x + 0.4 * c; P[j + 1] = y + 1.1 * c + 0.4 * s; P[j + 2] = rest[j + 2] + 3 * s; G[i] = base[kind[i]] * (1 + 0.08 * Math.sin(x * 0.045 - a1 * 1.25)) * (1 + (d > -3 && d < 3 ? 0.7 * Math.exp(-d * d) : 0)); }
     opening?.pose(fig.age, P, G); // before the word stands
   } };
@@ -102,17 +89,18 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
   for (let i = 0; i < n; i++) { const o = back[i] * 3, x = pad[o], z = pad[o + 2]; room[i] = 0.35 + 0.65 * smooth((Math.hypot(x - pad[hero * 3], (z - pad[hero * 3 + 2]) * 0.6) - 2.5) / 4); const d = Math.min(1, Math.hypot(x - pad[hero * 3], z - pad[hero * 3 + 2]) / 100), a = (140 - z) / 126; outAt[i] = 0.05 + 0.62 * a + 0.24 * (1 - d) * (1 - d) + 0.04 * Math.sin(x * 0.11 + 1.3) + 0.02 * Math.sin(x * 0.31 - z * 0.12) + 0.09 * (rnd[i] - 0.5) + (rnd[i] > 0.97 ? 0.07 * a : 0); }
   { const by = Array.from({ length: n }, (_, i) => i).filter((i) => back[i] !== hero).sort((p, q) => outAt[p] - outAt[q]), last = [0.985, 0.945, 0.92, 0.88, 0.865, 0.85], top = outAt[by[by.length - 7]] || 1, low = outAt[by[0]]; for (let i = 0; i < n; i++) outAt[i] = 0.02 + ((outAt[i] - low) / (top - low)) * 0.8; last.forEach((v, k) => { if (by[by.length - 1 - k] >= 0) outAt[by[by.length - 1 - k]] = v; }); outAt[back.indexOf(hero)] = 9; }
 
+  const dusk = createDusk(n, cols, rows, pad, hero, rnd), crown = { P: new Float32Array(n * 3), G: new Float32Array(n), C: new Float32Array(n * 3), fly: null }; // takeoff in colour, and how everyone stands at its end: worked out once
   const S = {
-    figures, perms, gain, tone, clock: 0, v: 0, pull: 0, idle: 0, rate: 1, back: 0, name: 'name', u: 0, last: back.indexOf(hero), // the machine that ends on the pad of "One drone"
+    figures, perms, gain, tone, clock: 0, v: 0, pull: 0, idle: 0, pace: 1, rate: 1, back: 0, name: 'name', u: 0, last: back.indexOf(hero), // the machine that ends on the pad of "One drone"
    
     // film second f, eye position; writes flight.T, arm, gain, tone
     goals(f, eye) {
       const t = S.idle, F = FILM, part = (a, b) => (f - F[a]) / (F[b] - F[a]);
       if (f < F.home) { S.name = 'name'; still('name', t, 0, eye); }
-      else if (f < F.one) { S.name = 'home'; toField('name', t, 0, part('home', 'one'), eye, delays.home, 0.3, 0.2); touchDown(f - F.home); }
+      else if (f < F.one) { S.name = 'home'; toField('name', t, 0, part('home', 'one'), eye, delays.home, 0.3, 0.2); touchDown(f - F.home); escort(f - F.home); }
       else if (f < F.lift) { S.name = 'one'; one(part('one', 'lift')); }
       else if (f < F.out) { S.name = 'lift'; lift(f - F.lift); }
-      else if (f < F.geese) { S.name = 'out'; ramp(PA, GA, 1e3); figures.geese.pose(t, SPAN.geese[0], PB, GB, eye); blend(null, 'geese', part('out', 'geese'), delays.geese, 0.4, 0.18, 0.5, 14); }
+      else if (f < F.geese) { S.name = 'out'; depart(f - F.out, t, eye); }
       else if (f < F.turn) { S.name = 'geese'; still('geese', t, part('geese', 'turn'), eye); }
       else if (f < F.whale + RISE.flown) { S.name = f < F.whale ? 'turn' : 'whale'; S.u = f < F.whale ? part('turn', 'whale') : part('whale', 'away'); dive(t, f - F.turn, f - F.whale, eye); }
       else if (f < F.away) { S.name = 'whale'; still('whale', t, made(f - F.whale) / LONG.whale, eye); sinks(smooth((f - F.whale - 45) / 5)); }
@@ -127,9 +115,9 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
       const gap = tripAt(to) - tripAt(S.clock), g = Math.abs(gap), P = PACE, flat = P.brake * P.near * P.near, v = Math.sign(gap) * Math.min(1, g < flat ? g / P.near : Math.sqrt(2 * P.brake * (g - flat / 2))), before = S.clock;
       S.pull += Math.max(-P.gain * dt, Math.min(P.gain * dt, v - S.pull)); S.v += (S.pull - S.v) * (1 - Math.exp(-dt / P.soft));
       if (g < 2e-3 && Math.abs(S.v) < 0.01) { S.clock = to; S.v = S.pull = 0; } else S.clock = Math.min(FILM.end, Math.max(0, S.clock + S.v * tempoAt(S.clock) * dt));
-      const base = S.name === 'geese' ? 2 : 1; let rate = dt > 0 ? Math.max(base, Math.abs(S.clock - before) / dt) : base; rate = Math.max(rate, 1 + S.back); const come = figures.name; if (come.age < COME.end) rate = Math.max(rate, COME.rate);
+      const named = S.name === 'name', base = S.name === 'geese' ? 2 : named ? STAGE : 1; let rate = dt > 0 ? Math.max(base, Math.abs(S.clock - before) / dt) : base; rate = Math.max(rate, 1 + S.back); const come = figures.name; if (come.age < COME.end) rate = Math.max(rate, COME.rate);
       S.rate += (rate - S.rate) * (1 - Math.exp(-dt / 0.2)); const life = Math.max(S.rate, rate * 0.6) * dt;
-      S.idle += Math.min(life, dt * Math.max(1.6, base)); if (come.age < COME.end) come.age += life; return life;
+      S.pace += ((named ? 1 : 1.6) - S.pace) * (1 - Math.exp(-dt / 0.8)); if (named && come.age < COME.end) { S.idle += life / COME.rate; come.age += life; } else S.idle += Math.min(life, dt * (named ? 1 : Math.max(S.pace, base))); return life; // while the name stands idle is the visitor's own time
     },
     settle(age = 1e9) { figures.name.age = age; },
   };
@@ -144,7 +132,13 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
     const j = hero * 3, F = FILM, far = Math.hypot(T[j] - eye[0], T[j + 1] - eye[1], T[j + 2] - eye[2]); tone[j] = AMBER[0]; tone[j + 1] = AMBER[1]; tone[j + 2] = AMBER[2]; if (f >= F.one && f < F.lift) return;
     let k = 1; if (f < F.one) k = (1 - smooth((f - F.one + 2.4) / 1.2)) * (f < F.home && figures.name.age < COME.end ? starLamp(figures.name.age) : 1); else if (f >= F.turn && f < F.whale) k = smooth((T[j + 1] - 2.5) / 2.4) * (1 - smooth((f - F.turn - 21) / 3)); else if (f >= F.whale && f < F.away) k = smooth((f - F.whale - RISE.wait) / 1.4) * (0.2 + 1.2 * smooth((f - F.whale - 3) / 5)) * (1 - 0.96 * smooth((f - F.whale - 47) / 3)); else if (f >= F.away && f < F.seed) k = 0.05 + 0.95 * smooth((f - F.away - 3) / 10);
     if (f >= F.down) k = 1 + 1.4 * smooth((f - F.down) / 3) - 1.4 * smooth((f - F.down - 10) / 8);
+    if (f >= F.lift && f < F.out) k *= 1 + 1.1 * smooth((f - F.lift - 3) / 3) * (1 - smooth((f - F.lift - DUSK.close - 6) / 6)) + 1.6 * Math.exp(-(((f - F.lift - DUSK.lit) / 0.9) ** 2)) + 1.8 * Math.exp(-(((f - F.lift - DUSK.cool) / 1.1) ** 2)); // the colour starts at it and ends at it
     gain[hero] = k * amberAt(far, 55 - 23 * smooth((f - F.down - 18) / 4));
+  }
+  // The crown breaks into birds (depart.js). All lamps burn until a bird turns its side to us; then the ones its body hides go out.
+  function depart(s, t, eye) {
+    const { P, G, C } = crown, geese = figures.geese, tint = geese.tint; S.u = s / LONG.out; if (!crown.fly) { dusk(P, G, C, DUSK.end, 0, 1, rest); geese.pose(0, SPAN.geese[0], PB, GB, eye); crown.fly = createDepart(n, geese, perms.geese, delays.geese, P, PB, LONG.out, hero); }
+    geese.pose(t, SPAN.geese[0], PB, GB, eye); crown.fly(s, PB, T, (i, q, k, side) => { const j = i * 3, v = q * 3, lit = 0.7 + (GB[q] * LUM.geese - 0.7) * smooth(side * 1.4 - 0.4), c = smooth(k * 1.3 - 0.3); gain[i] = G[i] + (lit - G[i]) * k; for (let x = 0; x < 3; x++) tone[j + x] = C[j + x] + (tint[v + x] - C[j + x]) * c; arm[i] = 1; });
   }
   // Every machine leaves its slot in a at its own moment and flies one leg to its slot in b: speed up, cruise, brake.
   function blend(a, b, w, delay, spread, f, dim, arc) {
@@ -155,7 +149,7 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
       const mid = clamp((0.5 - Math.abs(x - 0.5)) * 6), k = smooth(x * 1.5 - 0.25), g0 = GA[s], g1 = GB[o], ga = g0 < 0 ? -g0 : g0 * (a ? LUM[a] : 1), base = ga + ((g1 < 0 ? -g1 : g1 * LUM[b]) - ga) * smooth((x - 0.8) / 0.2), da = g0 < 0 ? 1 - k : 0, db = g1 < 0 ? k : 0;
       gain[i] = base + (dim - base) * mid;
       if (ca) { tone[j] = ca[r] + (cb[v] - ca[r]) * k; tone[j + 1] = ca[r + 1] + (cb[v + 1] - ca[r + 1]) * k; tone[j + 2] = ca[r + 2] + (cb[v + 2] - ca[r + 2]) * k; }
-      else { tone[j] = STANDBY[0] + (cb[v] - STANDBY[0]) * k; tone[j + 1] = STANDBY[1] + (cb[v + 1] - STANDBY[1]) * k; tone[j + 2] = STANDBY[2] + (cb[v + 2] - STANDBY[2]) * k; }
+      
       if (fo && fo[s] > 0) wash(j, fo[s] * (1 - k), figures[a].spray, r); const w0 = da + db; if (w0 > 0) { tone[j] += (DEEP[0] - tone[j]) * w0; tone[j + 1] += (DEEP[1] - tone[j + 1]) * w0; tone[j + 2] += (DEEP[2] - tone[j + 2]) * w0; }
       arm[i] = 1;
     }
@@ -188,7 +182,7 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
   function toField(a, t, u, w, eye, delay, spread, f) {
     figures[a].pose(t, u, PA, GA, eye); const p = perms[a], c = figures[a].tint; S.u = w;
     for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const s = p[i], r = s * 3, o = j, x = clamp((w - delay[i] * spread) / (1 - spread)), e = ease(clamp(x / 0.84), f), v = ease(clamp((x - 0.1) / 0.9), 0.34), k = smooth(x * 4);
+      const s = p[i], r = s * 3, o = j, sp = figures[a].kind?.[s] === 3 ? 0.08 : spread /* those who were round the name have farther to go and leave at once */, x = clamp((w - delay[i] * sp) / (sp < spread ? 0.86 : 1 - sp)), e = ease(clamp(x / 0.84), f), v = ease(clamp((x - 0.1) / 0.9), 0.34), k = smooth(x * 4);
       T[j] = PA[r] + (pad[o] - PA[r]) * e; T[j + 2] = PA[r + 2] + (pad[o + 2] - PA[r + 2]) * e; T[j + 1] = x >= 1 ? rest : PA[r + 1] + (rest - PA[r + 1]) * v;
       const g0 = GA[s] * LUM[a], run = 0.30 + 0.25 * rnd[i], to = x >= 1 ? 0 : run;
       gain[i] = g0 + (to - g0) * k;
@@ -216,6 +210,14 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
     }
     T[h] = hx; T[h + 1] = hy; T[h + 2] = hz; arm[hero] = x0 < 1 ? 1 : 0;
   }
+  // Beside the camera on the way home: two lines of machines fly with the amber one and fall back into the distance behind it, each with a body to be seen. They give the scale: the lamps farther out are as big as these.
+  // way: the camera's view there (PASSES in camera.js), side: metres to either side, so that the lines run together behind it. Those fly that start and land near it.
+  const FLANK = n < 3000 ? { way: [-0.03, -0.05, -1], side: 1.15, m: 10 } : { way: [-0.5, 0.1, -0.86], side: 2.1, m: 14 }; let flank = null;
+  function escort(s) {
+    if (flank === 0) return; if (!flank) { flank = 0; const far = new Float32Array(n), h = hero * 3; for (const [f, w] of [[0.1, 1], [33, 0.6]]) { S.goals(FILM.home + f, [0, 4, 4]); for (let i = 0, j = 0; i < n; i++, j += 3) far[i] = Math.max(far[i], w * Math.hypot(T[j] - T[h], T[j + 1] - T[h + 1], T[j + 2] - T[h + 2])); } far[hero] = 1e9; const near = Array.from({ length: n }, (_, i) => i).sort((a, b) => far[a] - far[b]).slice(0, FLANK.m); flank = Int32Array.from(near); S.goals(FILM.home + s, [0, 4, 4]); return; }
+    const k = smoother(s / 9) * (1 - smoother((s - 25) / 9)); if (k <= 0) return; const h = hero * 3, [x, y, z] = FLANK.way, l = Math.hypot(x, z), rx = -z / l, rz = x / l;
+    for (let q = 0; q < flank.length; q++) { const i = flank[q], j = i * 3, row = (q >> 1) + 1, d = 3.4 * row + 0.32 * row * row, side = (q & 1 ? 1 : -1) * (FLANK.side + 0.06 * d), up = 0.5 + 0.03 * d + 0.12 * Math.sin(S.idle * 0.9 + q * 1.7); T[j] += (T[h] + x * d + rx * side - T[j]) * k; T[j + 1] += (Math.max(rest + 1, T[h + 1] + y * d + up) - T[j + 1]) * k; T[j + 2] += (T[h + 2] + z * d + rz * side - T[j + 2]) * k; }
+  }
   // The amber seed is carried farther than any other, and is the last to come back: not to its place in the globe but low over the water in front of it, where it will hang alone.
   function astray(s) {
     const j = hero * 3, k = smoother((s - 9) / 10), e = ease((s - 15.5) / 22.5, 0.2); T[j] += 22 * k; T[j + 1] += 5 * k; T[j + 2] += 5 * k; for (let c = 0; c < 3; c++) T[j + c] += (HUSH.at[c] - T[j + c]) * e;
@@ -231,16 +233,9 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
   }
   // Rows leave in order, the row by the water first, and stack into a sloping sheet over the field. The sheet never stands still: a slow swell runs through it.
   const leaves = (i) => 1.9 + ((i / cols) | 0) * 0.15 + rnd[i] * 0.2;
-  function ramp(P, G, s) {
-    const t = S.idle; for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const r = (i / cols) | 0, at = leaves(i), e = i === hero ? climb(s) : smoother((s - at) / 7.2);
-      P[j] = pad[j]; P[j + 1] = s > at ? rest + 0.06 + (sheet(r) + 1.5 * Math.sin(t * 0.9 - r * 0.2) - rest) * e : rest; P[j + 2] = pad[j + 2] - e * 7;
-      if (i === hero) P[j + 1] = rest + 1.35 + (sheet(r) + 1.5 * Math.sin(t * 0.9 - r * 0.2) - rest - 1.35) * e; G[i] = 0.85;
-    }
-  }
   function lift(s) {
-    S.u = clamp(s / LONG.lift); ramp(T, gain, s);
-    for (let i = 0, j = 0; i < n; i++, j += 3) { const at = leaves(i); gain[i] = i === hero ? 1 : 0.85 * smooth((s - at + 0.9) / 0.35); arm[i] = i === hero || s > at - 1.5 ? 1 : 0; tone[j] = STANDBY[0]; tone[j + 1] = STANDBY[1]; tone[j + 2] = STANDBY[2]; }
+    S.u = clamp(s / LONG.lift); dusk(T, gain, tone, s, S.idle, climb(s), rest);
+    for (let i = 0, j = 0; i < n; i++, j += 3) { if (i === hero) gain[i] = 1; arm[i] = i === hero || s > leaves(i) - 1.5 ? 1 : 0; }
   }
   // On the field again: lamps go out one by one.
   function dark(u) { S.u = u; for (let i = 0, j = 0; i < n; i++, j += 3) { parked(i, j, back[i] * 3); gain[i] = 0.8 * room[i] * (1 - smooth((u * 1.03 - outAt[i]) / 0.012)); } }

@@ -16,8 +16,15 @@
 <link rel="modulepreload" href="js/mount-page.mjs">
 <link rel="modulepreload" href="js/engine.js">
 <link rel="modulepreload" href="js/show.js">
+<link rel="modulepreload" href="js/dusk.js">
+<link rel="modulepreload" href="js/depart.js">
 <link rel="modulepreload" href="js/opening.js">
+<link rel="modulepreload" href="js/flock.js">
+<link rel="modulepreload" href="js/pictures.js">
 <link rel="modulepreload" href="js/route.js">
+<link rel="modulepreload" href="js/entry.js">
+<link rel="modulepreload" href="js/prelude.js">
+<link rel="modulepreload" href="js/music.js">
 <link rel="modulepreload" href="js/camera.js">
 <link rel="modulepreload" href="js/layout.js">
 <link rel="modulepreload" href="js/render.js">
@@ -30,6 +37,7 @@
 <link rel="modulepreload" href="js/parts/night.js">
 <link rel="modulepreload" href="js/parts/city.js">
 <link rel="modulepreload" href="js/parts/ground.js">
+<link rel="modulepreload" href="js/parts/wet.js">
 <link rel="modulepreload" href="js/parts/drone.js">
 <link rel="modulepreload" href="js/parts/mesh.js">
 <script type="module" src="js/scroll.js" blocking="render"></script>
@@ -39,7 +47,7 @@
 <a class="skip" href="#one">Skip to the first section</a>
 <canvas id="sky" role="img" aria-label="Lit drones flying over dark water, with a city on the far shore"></canvas>
 
-<noscript><style>[data-act],.ride,.calls,.big{display:none!important}.mark::before{display:none}.pin{position:relative!important}</style><picture><source media="(max-aspect-ratio:9/10)" srcset="img/still-tall.webp"><img class="still-pic" src="img/still.webp" alt=""></picture></noscript>
+<noscript><style>[data-act],.gate,.ride,.calls,.big{display:none!important}.mark::before{display:none}.pin{position:relative!important}</style><picture><source media="(max-aspect-ratio:9/10)" srcset="img/still-tall.webp"><img class="still-pic" src="img/still.webp" alt=""></picture></noscript>
 
 <header class="top">
   <a class="mark" href="#start">Vesperine</a>
@@ -50,8 +58,14 @@
     <a href="#wind"><span>Wind</span></a>
     <a href="#landing"><span>Landing</span></a>
   </nav>
+  <button type="button" class="sound off" data-act="sound" aria-label="Music" aria-pressed="false"><svg viewBox="0 0 20 16" aria-hidden="true"><path d="M1 5.5h3.4L9 1.5v13l-4.6-4H1z"/><path class="on" d="M12 5.2a4 4 0 0 1 0 5.6M14.6 2.6a7.6 7.6 0 0 1 0 10.8"/><path class="no" d="m12.5 5.7 4.6 4.6m0-4.6-4.6 4.6"/></svg></button>
   <button type="button" class="pause" data-act="pause" aria-label="Pause the show"><i></i></button>
 </header>
+
+<div class="gate" data-gate hidden>
+  <button type="button" class="btn" data-lights data-act="with"><span>Continue with sound</span></button>
+  <button type="button" class="quiet" data-act="without">Continue without sound</button>
+</div>
 
 <main id="start">
   <section class="scene hero" data-scene="hero" style="--len:1.25" aria-label="Introduction">
@@ -65,7 +79,7 @@
     <div class="pin"><h2 id="h-one" class="sr">One drone</h2></div>
   </section>
 
-  <section class="scene" id="takeoff" data-scene="takeoff" style="--len:2.1" aria-labelledby="h-takeoff">
+  <section class="scene" id="takeoff" data-scene="takeoff" style="--len:2.1;--live:6.5" aria-labelledby="h-takeoff">
     <div class="pin"><h2 id="h-takeoff" class="sr">Takeoff</h2><p class="big" data-shade="1"><b data-r="air">0</b><span class="sr">airborne</span></p></div>
   </section>
 

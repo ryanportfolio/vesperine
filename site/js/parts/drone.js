@@ -3,7 +3,7 @@
 // then drone.draw(frame, instances, count, "near" | "mid", {pads: ground.padMap}), the ground, and last drone.drawRotors(frame, instances, count)
 import { program, m4, FULL_VS } from './gl.js';
 import { AIR, hour } from './air.js';
-import { kit, ENV, NUMBER, BRDF, HASH, FIELD_Y, PARK_H, LAMP_I, FILL } from './kit.js';
+import { kit, ENV, NUMBER, BRDF, FIELD_Y, PARK_H, LAMP_I, FILL } from './kit.js';
 import { build, ROTORS, MOTOR, LAMP_Y, ROTOR_Y } from './mesh.js';
 
 export { FIELD_Y, PARK_H, LAMP_I };
@@ -58,62 +58,64 @@ float solidBlades(float s){ return 1.-smoothstep(.035,.17,s); }
 `;
 
 const VS = `#version 300 es
-precision highp float; precision highp int; precision highp sampler2D;
+precision highp float; precision highp int;
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in uvec4 aI; layout(location=7) in vec4 aB; // baked: bent normal (octahedral), occlusion, lamp visibility
 ${INST}
-uniform mat4 uVP; uniform sampler2D uFlux; uniform vec4 uPadMap; // field x, z to 0..1 on the pad grid: offset, scale; scale 0 = off
-centroid out vec4 sP,sN; centroid out vec3 sB; flat out vec4 fP,fQ,fL,fR; flat out vec3 fN; // everything the pixel can rebuild from the instance stays out: vertices are the cost here
+uniform mat4 uVP; uniform int uBase;
+centroid out vec4 sP,sN; centroid out vec3 sB; flat out uint fKey; // 4 interpolant slots instead of 8: per-instance data lives in uInst
 void main(){
   int mat=int(aI.x),rot=int(aI.y); vec3 p=aP,n=aN; float A=1.;
-  if(rot>0){ vec3 R=uRot[rot-1]; float a=R.z*(iR.x+float(rot)*1.13+iR.z*2.7),c=cos(a),s=sin(a); vec3 q=p-vec3(R.x,0.,R.y); mat3 m=mat3(c,0.,-s,0.,1.,0.,s,0.,c); p=m*q+vec3(R.x,0.,R.y); n=m*n; A=solidBlades(iL.w); }
+  if(rot>0){ vec3 R=uRot[rot-1]; float a=R.z*(iR.x+float(rot)*1.13+iR.z*2.7),c=cos(a),s=sin(a); vec3 q=p-vec3(R.x,0.,R.y); mat3 m=mat3(c,0.,-s,0.,1.,0.,s,0.,c); p=m*q+vec3(R.x,0.,R.y); n=m*n; A=solidBlades(iL.w); if(A<.004){ gl_Position=vec4(2.,2.,2.,1.); return; } }
   vec4 b=vec4(aN,1.); float lv=1.;
   if(rot==0){ vec2 e=aB.xy*2.-1.; vec3 q=vec3(e.x,1.-abs(e.x)-abs(e.y),e.y); if(q.y<0.) q.xz=(1.-abs(q.zx))*vec2(q.x<0.?-1.:1.,q.z<0.?-1.:1.); b=vec4(q,aB.z); lv=aB.w; }
-  sP=vec4(p,lv); sN=vec4(n,b.a); sB=normalize(b.xyz+n*.05); fP=iA; fQ=iQ; fL=iL; fR=vec4(iR.xyz,float(mat+16*int(aI.z)+256*rot));
-  // neighbours' lamps: the pad map, blurred to the ring of machines around this one
-  fN=vec3(0); if(uPadMap.z>0.){ vec2 g=(iA.xz-uPadMap.xy)*uPadMap.zw; if(all(greaterThan(g,vec2(0)))&&all(lessThan(g,vec2(1)))) fN=textureLod(uFlux,g,1.6).rgb*${LAMP_I.toFixed(2)}*exp(-max(iA.y-1.6,0.)*.5); }
-  gl_Position=uVP*vec4(qrot(iQ,p)+iA.xyz,1.); if(rot>0&&A<.004) gl_Position=vec4(2.,2.,2.,1.); // spinning blades fold away
+  sP=vec4(p,lv); sN=vec4(n,b.a); sB=normalize(b.xyz+n*.05);
+  fKey=(uint(gl_InstanceID+uBase)<<12u)|uint(mat+16*int(aI.z)+256*rot);
+  gl_Position=uVP*vec4(qrot(iQ,p)+iA.xyz,1.);
 }`;
 
 const FS = (near) => `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp samplerCube;
-centroid in vec4 sP,sN; centroid in vec3 sB; flat in vec4 fP,fQ,fL,fR; flat in vec3 fN; uniform vec4 uMats[13]; // albedo or F0, roughness
-vec3 vO,vW,vN,vON,vOV,vNear,vLP; vec4 vB,vAlb,vL,vR; ivec3 vM; float vMetal,vA,vLV;
+centroid in vec4 sP,sN; centroid in vec3 sB; flat in uint fKey; uniform vec4 uMats[13]; uniform sampler2D uInst; uniform float uHasNear; // albedo or F0, roughness; uInst: 5 texels per instance (P, Q, L, R, near light)
+vec3 vO,vW,vN,vON,vNear,vLP; vec4 vB,vAlb,vL${near ? ',vR' : ''}; ivec3 vM; float vMetal,vA,vLV;
 vec3 qrot(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
-uniform vec3 uEye; uniform float uClipY,uClipSign,uDamp,uFill,uFlat; layout(location=0) out vec4 o;
+uniform vec3 uEye; uniform float uClipY,uClipSign,uDamp,uFill,uFlat; uniform int uOne; ${near ? 'uniform highp sampler3D uNoise3;' : ''} layout(location=0) out vec4 o;
 ${AIR}${ENV}${BRDF}${near ? NUMBER : ''}
 const float I=${LAMP_I.toFixed(2)};
 float box(vec2 p,vec2 b,float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }
-${HASH}
-vec2 h22(vec2 p){ return hash2(ivec2(floor(p)),7u); }
 ${near ? `
-// smooth noise 0..1: a random number at each corner of a unit cube, blended
-float corner(ivec3 c){ return hash2(c.xy,uint(c.z)).x; }
-float vnoise(vec3 p){ ivec3 c=ivec3(floor(p)); vec3 f=fract(p),s=f*f*f*(f*(f*6.-15.)+10.); const ivec2 e=ivec2(0,1);
-  vec4 lo=vec4(corner(c),corner(c+e.yxx),corner(c+e.xyx),corner(c+e.yyx)),hi=vec4(corner(c+e.xxy),corner(c+e.yxy),corner(c+e.xyy),corner(c+e.yyy)),m=mix(lo,hi,s.z); vec2 r=mix(m.xz,m.yw,s.x); return mix(r.x,r.y,s.y); }
+// smooth 3D value noise 0..1 from pre-baked tileable 32^3 texture
+float vnoise(vec3 p){ return texture(uNoise3,p*(1./32.)).r; }
 // surface normal from a height field given in metres (Mikkelsen's surface gradient, screen derivatives)
 vec3 bump(vec3 N,float h){ vec3 dx=dFdx(vW),dy=dFdy(vW); vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); return normalize(abs(det)*N-g+N*1e-12); }
 // beads of water: one cap per jittered cell. xy = offset in the bead -1..1, z = cover
-vec3 bead(vec2 p,float cell,float px,float dens){ vec2 g=p/cell,i=floor(g),f=g-i,h=h22(i),k=h22(i+vec2(4096.,911.)); if(k.x>dens) return vec3(0); float r=mix(.10,.36,k.y*k.y); vec2 c=mix(vec2(r),vec2(1.-r),h),d=(f-c)/r; d.x*=1.+.25*(h.x-.5); float l=length(d),e=px/(r*cell); return vec3(d,(1.-smoothstep(1.-e,1.+.3*e,l))*smoothstep(1.6,.5,e)); }
+vec3 bead(vec2 p,float cell,float px,float dens,int lay){ vec2 g=p/cell,i=floor(g),f=g-i; vec4 hk=texelFetch(uNoise3,ivec3(ivec2(i)&31,lay),0); vec2 h=hk.xy,k=hk.zw; if(k.x>dens) return vec3(0); float r=mix(.10,.36,k.y*k.y); vec2 c=mix(vec2(r),vec2(1.-r),h),d=(f-c)/r; d.x*=1.+.25*(h.x-.5); float l=length(d),e=px/(r*cell); return vec3(d,(1.-smoothstep(1.-e,1.+.3*e,l))*smoothstep(1.6,.5,e)); }
 ` : ''}
 void main(){
-  int id=int(fR.w+.5); vM=ivec3(id&15,(id>>4)&15,id>>8); vO=sP.xyz; vLV=clamp(sP.w,0.,1.); vON=sN.xyz; vLP=fP.xyz; vL=fL; vR=fR; vW=qrot(fQ,vO)+vLP; vN=qrot(fQ,vON); vOV=qrot(vec4(-fQ.xyz,fQ.w),uEye-vW); float ao1=clamp(sN.w,0.,1.); vB=vec4(qrot(fQ,sB),ao1);
-  vAlb=uMats[vM.x]; vMetal=(vM.x==2||vM.x==4||vM.x==5||vM.x==10)?1.:0.; vA=vM.z>0?1.-smoothstep(.035,.17,fL.w):1.; vNear=fN*(1.05-.75*vN.y*vN.y)*(.3+.7*ao1);
-  if((vW.y-uClipY)*uClipSign<0.) discard;
+  uint key=fKey; int inst=int(key>>12u),id=int(key&4095u);
+  vec4 fP=texelFetch(uInst,ivec2(0,inst),0);
   float fd=fP.w; if(uFlat<.5&&abs(fd)<.999){ float n=ign(gl_FragCoord.xy); if(fd>=0.?n>=fd:n<1.+fd) discard; }
+  vec4 fQ=texelFetch(uInst,ivec2(1,inst),0);
+  vO=sP.xyz; vLP=fP.xyz; vW=qrot(fQ,vO)+vLP;
+  if((vW.y-uClipY)*uClipSign<0.) discard;
+  vec4 fL=texelFetch(uInst,ivec2(2,inst),0);
+  ${near ? 'vR=texelFetch(uInst,ivec2(3,inst),0);' : ''}
+  vec3 fN=uHasNear>.5?texelFetch(uInst,ivec2(4,inst),0).rgb:vec3(0);
+  vM=ivec3(id&15,(id>>4)&15,id>>8); vLV=clamp(sP.w,0.,1.); vON=sN.xyz; vL=fL; vN=qrot(fQ,vON); float ao1=clamp(sN.w,0.,1.); vB=vec4(qrot(fQ,sB),ao1);
+  vAlb=uMats[vM.x]; vMetal=(vM.x==2||vM.x==4||vM.x==5||vM.x==10)?1.:0.; vA=vM.z>0?1.-smoothstep(.035,.17,fL.w):1.; vNear=fN*(1.05-.75*vN.y*vN.y)*(.3+.7*ao1);
   int mat=vM.x,fl=vM.y; vec3 V=uEye-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); float back=dot(N,V); if(back<0.) N=normalize(N-V*back*1.05);
   vec3 alb=vAlb.rgb; float rough=vAlb.a,metal=vMetal,ao=vB.a,coat=0.,trans=0.; vec3 emit=vec3(0); vec3 lamp=vL.rgb*I;
   ${near ? `
-  float px=length(fwidth(vO))*.6+1e-6; vec3 mm=vO*1000.; float top=smoothstep(.35,.7,vON.y); float hgt=0.; float mark=0.,cav=0.;
+  float px=length(fwidth(vO))*.6+1e-6; vec3 mm=vO*1000.; float top=smoothstep(.35,.7,vON.y); float hgt=0.; float mark=0.,cav=0.,grain=.5;
+  int numKind=0; vec2 numT=vec2(0),numGx=vec2(0),numGy=vec2(0);
   if(mat==0){
     vec2 q=mm.xz; vec2 gx=dFdx(q),gy=dFdy(q); float e=px*1000.;
-    float grain=vnoise(mm*2.6); hgt+=(grain-.5)*.000028*smoothstep(.5,.15,e); rough+=(vnoise(mm*.09)-.5)*.10;
+    grain=(e<.5||(fl==0&&top>0.))?vnoise(mm*2.6):.5; if(e<.5) hgt+=(grain-.5)*.000028*smoothstep(.5,.15,e); rough+=(vnoise(mm*.09)-.5)*.10;
     if(fl==0){
       // hatch: number, wordmark, finger latch
-      if(top>0.){ vec2 b=vec2(42.,18.5),c=(q-vec2(0.,1.5))/b+.5; mark=numberMask(c,vR.y,gx/b,gy/b);
-        vec2 b2=vec2(31.,6.6),c2=(q-vec2(0.,-19.))/b2+.5; mark=max(mark,wordMask(c2,gx/b2,gy/b2)*.85);
+      if(top>0.){ vec2 b=vec2(42.,18.5); numKind=1; numT=(q-vec2(0.,1.5))/b+.5; numGx=gx/b; numGy=gy/b;
+        vec2 b2=vec2(31.,6.6),c2=(q-vec2(0.,-19.))/b2+.5; mark=wordMask(c2,gx/b2,gy/b2)*.85;
         float l=box(q-vec2(0.,27.5),vec2(9.,3.6),3.5); cav=max(cav,(1.-smoothstep(-e,e,l))*.86); hgt-=.0011*(1.-smoothstep(-1.4,.2,l));
-        float tick=min(box(q-vec2(0.,-33.),vec2(.45,3.2),.1),box(vec2(abs(q.x)-1.2,q.y+35.2)*mat2(.707,.707,-.707,.707),vec2(.42,2.1),.1)); mark=max(mark,1.-smoothstep(-e*.5,e*.5,tick));
-        mark*=top*(.90+.10*step(.3,grain)); }
+        float tick=min(box(q-vec2(0.,-33.),vec2(.45,3.2),.1),box(vec2(abs(q.x)-1.2,q.y+35.2)*mat2(.707,.707,-.707,.707),vec2(.42,2.1),.1)); mark=max(mark,1.-smoothstep(-e*.5,e*.5,tick)); }
       // side louvres
       float sd=smoothstep(.6,.9,abs(vON.x)); if(sd>0.){ float u=mm.z-6.; float id=clamp(floor(u/7.+.5),-3.,3.); vec2 lq=vec2(u-id*7.+(mm.y+${LAMP_Y}.-82.)*.35,mm.y+${LAMP_Y}.-82.); float l=box(lq,vec2(1.55,6.6),1.5); cav=max(cav,(1.-smoothstep(-e*.8,e*.8,l))*sd); hgt-=.0009*(1.-smoothstep(-1.,.9,l))*sd; }
       // nose: dark window with two position lights
@@ -123,33 +125,38 @@ void main(){
       float tf=smoothstep(.55,.85,vON.z); if(tf>0.){ vec2 lq=vec2(mm.x,mm.y+${LAMP_Y}.-82.); float l=box(lq,vec2(8.5,5.),1.6),r=box(lq,vec2(6.6,3.2),.8); hgt-=.0008*(1.-smoothstep(-.8,.5,l))*tf; float g=(1.-smoothstep(-e*.7,e*.7,l))*tf; alb=mix(alb,vec3(.03),g); cav=max(cav,(1.-smoothstep(-e*.7,e*.7,r))*tf*.9);
         float t=smoothstep(e,-e,length(vec2(abs(lq.x)-3.,lq.y))-1.35); alb=mix(alb,vec3(.5,.36,.12),t*tf*.8); cav*=1.-t*.8; }
     }
-    alb=mix(alb,vec3(.022,.024,.028),mark); rough=mix(rough,.38,mark);
     // polymer lets a little of the lamp through near the collar
     trans=fl==1?.05:.012;
   } else if(mat==1){
     // twill weave under clear resin
     vec2 dir=normalize(vec2(sign(mm.x),sign(mm.z))); float u=dot(mm.xz,dir),v=abs(vON.y)>.6?dot(mm.xz,vec2(-dir.y,dir.x)):mm.y; vec2 c=vec2(u,v)/1.05,i=floor(c),f=c-i-.5; float over=step(mod(i.x-i.y,4.),1.5),fa=smoothstep(1.3,.35,px*1000.);
-    vec3 W=vec3(dir.x,0.,dir.y),X=normalize(cross(N,W)); vec3 fib=over>.5?W:X; float th=dot(fib,normalize(V+normalize(vec3(-.3,.5,-.8)))); alb*=1.+fa*(1.5*pow(sqrt(max(1.-th*th,0.)),6.)-.7)*.6; N=normalize(N+(over>.5?X*f.y:W*f.x)*.07*fa); rough=mix(.40,.30,fa); coat=1.;
+    vec3 W=vec3(dir.x,0.,dir.y),X=normalize(cross(N,W)); vec3 fib=over>.5?W:X; float th=dot(fib,normalize(V+normalize(vec3(-.3,.5,-.8)))); float st2=max(1.-th*th,0.); alb*=1.+fa*(1.5*st2*st2*st2-.7)*.6; N=normalize(N+(over>.5?X*f.y:W*f.x)*.07*fa); rough=mix(.40,.30,fa); coat=1.;
     // white number near the root of the two rear arms, read from behind
-    if(vON.y>.6&&dir.y>0.){ vec2 td=dir*sign(dir.x),q=vec2(dot(mm.xz,td)-122.*sign(dir.x),dot(mm.xz,vec2(-td.y,td.x))); vec2 b=vec2(24.,8.4),t=q/b+.5; vec2 gx=dFdx(q)/b,gy=dFdy(q)/b; float k=numberMask(t,vR.y,gx,gy); alb=mix(alb,vec3(.46),k*.92); rough=mix(rough,.5,k); coat*=1.-k; }
+    if(vON.y>.6&&dir.y>0.){ vec2 td=dir*sign(dir.x),q=vec2(dot(mm.xz,td)-122.*sign(dir.x),dot(mm.xz,vec2(-td.y,td.x))); vec2 b=vec2(24.,8.4); numKind=2; numT=q/b+.5; numGx=dFdx(q)/b; numGy=dFdy(q)/b; }
   } else if(mat==10||mat==2){
     vec3 R=vec3(sign(mm.x)*${MOTOR.toFixed(1)},0.,sign(mm.z)*${MOTOR.toFixed(1)}),q=mm-R; float r=length(q.xz),a=atan(q.z,q.x);
     if(mat==10){ // open top: six spokes over the windings, averaged once it spins
       float sp=(mm.x*mm.z<0.?1.:-1.)*vR.x; float s=sin((a+sp)*3.),w=.42+.10*(12.4-r)*.3,ee=max(fwidth(a*3.),.02); float k=1.-smoothstep(w-ee,w+ee,abs(s)); float spin=smoothstep(.05,.3,vL.w); k=mix(k,.29,spin); k=max(k,max(smoothstep(11.5-px*900.,11.5+px*900.,r),1.-smoothstep(7.1-px*900.,7.1+px*900.,r)));
-      vec3 Vo=V; vec2 deep=q.xz-Vo.xz/max(Vo.y,.25)*4.5; float da=atan(deep.y,deep.x),dr=length(deep); float coil=pow(abs(cos(da*6.)),.5)*smoothstep(5.,7.,dr)*smoothstep(12.6,11.2,dr);
+      vec3 Vo=V; vec2 deep=q.xz-Vo.xz/max(Vo.y,.25)*4.5; float da=atan(deep.y,deep.x),dr=length(deep); float coil=sqrt(abs(cos(da*6.)))*smoothstep(5.,7.,dr)*smoothstep(12.6,11.2,dr);
       vec3 inner=mix(vec3(.004),vec3(.30,.13,.05),coil*.55); alb=mix(inner,alb,k); metal=mix(coil*.8,1.,k); ao*=mix(.35,1.,k); rough=mix(.5,rough,k); }
     else { rough+=.07*(vnoise(vec3(0.,mm.y*9.,3.))-.5); }
     // turned metal: stretch the highlight around the axis
-    vec3 tg=normalize(vec3(-q.z,0.,q.x)); hgt+=sin(r*21.)*.000004*smoothstep(.35,.1,px*1000.);
-  } else if(mat==3){ rough+=(vnoise(mm*1.7)-.5)*.16*smoothstep(1.4,.4,px*1000.); hgt+=(vnoise(mm*3.1)-.5)*.000025*smoothstep(.4,.12,px*1000.);
-  } else if(mat==5){ float w=abs(fract(mm.y*2.2)-.5)*2.; N=normalize(N+vec3(0.,(fract(mm.y*2.2)-.5)*1.1,0.)*smoothstep(.4,.12,px*1000.)); alb*=.75;
+    hgt+=sin(r*21.)*.000004*smoothstep(.35,.1,px*1000.);
+  } else if(mat==3){ float e=px*1000.; if(e<1.4) rough+=(vnoise(mm*1.7)-.5)*.16*smoothstep(1.4,.4,e); if(e<.4) hgt+=(vnoise(mm*3.1)-.5)*.000025*smoothstep(.4,.12,e);
+  } else if(mat==5){ N=normalize(N+vec3(0.,(fract(mm.y*2.2)-.5)*1.1,0.)*smoothstep(.4,.12,px*1000.)); alb*=.75;
   } else if(mat==9){ float e=px*1000.; float l=abs(mm.y+${LAMP_Y}.-124.6); hgt-=.0005*(1.-smoothstep(.15,.6,l)); alb*=1.-.6*(1.-smoothstep(.1,.35+e*.5,l)); rough+=(vnoise(mm*.2)-.5)*.1;
+  }
+  if(numKind>0){
+    float nm=numberMask(numT,vR.y,numGx,numGy);
+    if(numKind==1){ mark=max(mark,nm)*top*(.90+.10*step(.3,grain)); alb=mix(alb,vec3(.022,.024,.028),mark); rough=mix(rough,.38,mark); }
+    else { alb=mix(alb,vec3(.46),nm*.92); rough=mix(rough,.5,nm); coat*=1.-nm; }
   }
   if(hgt!=0.||mat==0||mat==9) N=bump(N,hgt);
   alb*=1.-cav*.96; ao*=1.-cav*.8;
   // damp: a thin film smooths the gloss, beads sit on everything that faces up
   float up=smoothstep(.15,.75,vON.y)*(mat==0||mat==1||mat==9||mat==3?1.:.0)*uDamp*(1.-cav); vec3 beadN=N; float bd=0.;
-  if(up>0.&&px<.0011){ vec2 q=vO.xz; float s=vnoise(mm*.045+7.); vec3 b=bead(q,.0052,px,.42+.4*s); if(b.z<=.01) b=bead(mat2(.8,.6,-.6,.8)*q+.31,.0031,px,.5*s+.2); if(b.z<=.01) b=bead(mat2(.28,.96,-.96,.28)*q+.77,.0088,px,.16*s);
+  if(up>0.&&px<.0011){ vec2 q=vO.xz; float s=vnoise(mm*.045+7.); vec3 b=vec3(0);
+    for(int k=0;k<3*uOne;k++){ if(b.z>.01) break; vec2 bp=k==0?q:k==1?mat2(.8,.6,-.6,.8)*q+.31:mat2(.28,.96,-.96,.28)*q+.77; b=bead(bp,k==0?.0052:k==1?.0031:.0088,px,k==0?.42+.4*s:k==1?.5*s+.2:.16*s,k); }
     bd=b.z*up; if(bd>0.){ vec3 X=normalize(cross(vec3(0,1,.01),N)),Z=cross(X,N); float l=min(dot(b.xy,b.xy),1.); beadN=normalize(N*sqrt(1.-l*.82)+(-X*b.x+Z*b.y)*-.92); alb*=mix(1.,.62,bd); } }
   alb*=mix(1.,.82,up*.6); rough=mix(rough,rough*.8,up*.5); if(mat==0||mat==9||mat==3) coat=.55*up;
   ` : `
@@ -172,16 +179,21 @@ void main(){
     ${near ? 'if(trans>0.){ float d3=length(vec3(vO.x,(vO.y-.004)*2.2,vO.z)); col+=C*trans*alb*exp(-d3*52.)*9.; }' : ''}
   }
   col+=dif*vNear*.3183;
-  ${near ? `if(coat>0.){ vec3 cN=normalize(mix(N,normalize(vN),.8)); float f=.04+.96*pow(1.-clamp(dot(cN,V),0.,1.),5.); col+=envSpec(reflect(-V,cN),.12)*f*so*coat*sqrt(uFill); }
-  if(bd>0.){ float bv=clamp(dot(beadN,V),0.,1.),f=.03+.97*pow(1.-bv,5.); vec3 r=reflect(-V,beadN); col=mix(col,col*.72+envSpec(r,.06)*f*1.4*uFill+alb*envDiff(-beadN*vec3(1.,-1.,1.))*.35*uFill,bd); }` : ''}
+  ${near ? `if(coat>0.){ vec3 cN=normalize(mix(N,normalize(vN),.8)); float f1=1.-clamp(dot(cN,V),0.,1.),f2=f1*f1,f=.04+.96*f2*f2*f1; col+=envSpec(reflect(-V,cN),.12)*f*so*coat*sqrt(uFill); }
+  if(bd>0.){ float bv=clamp(dot(beadN,V),0.,1.),f1=1.-bv,f2=f1*f1,f=.03+.97*f2*f2*f1; vec3 r=reflect(-V,beadN); col=mix(col,col*.72+envSpec(r,.06)*f*1.4*uFill+alb*envDiff(-beadN*vec3(1.,-1.,1.))*.35*uFill,bd); }` : ''}
   if(mat==6){
     // frosted diffuser: brightness follows how close the sight line passes to the three emitters behind it
-    vec3 oV=normalize(vOV); vec3 cam=vO; float core=0.,wide=0.; const float RD=.034;
-    for(int k=0;k<3;k++){ float t=float(k)*2.0944+.5; vec3 c=vec3(cos(t)*.0068,.0035,sin(t)*.0068),q=c-cam; float b=length(q-oV*dot(q,oV))/RD; core+=exp(-b*b*26.); wide+=exp(-b*b*5.2); }
-    float nvv=clamp(dot(N,V),0.,1.); float rim=pow(1.-nvv,1.6); vec3 t=vL.rgb; float m=max(t.r,max(t.g,t.b))+1e-5; vec3 hue=t/m; vec3 deep=pow(hue,vec3(2.5)),hot=mix(hue,vec3(1),.35);
+    vec3 t=vL.rgb; float m=max(t.r,max(t.g,t.b));
     ${near ? 'float rg=vO.y*1000.; float ridge=1.+.11*sin(rg*4.1)*smoothstep(1.,.3,px*1000.);' : 'float ridge=1.;'}
-    vec3 e=hot*core*9.5+mix(hue,deep,.35)*wide*1.35*ridge+deep*(.30+.22*(1.-rim))*ridge; col=dif*envDiff(bent)*(.35+.65*ao)*.55*uFill*(ridge*.5+.5)+envSpec(R,rough*.7)*envBrdf(vec3(.04),rough,nv)*uFill; col+=e*m;
-    ${near ? 'col*=1.-.55*min(core*.8,1.)*(1.-min(m*8.,1.));' : ''}
+    col=dif*envDiff(bent)*(.35+.65*ao)*.55*uFill*(ridge*.5+.5)+envSpec(R,rough*.7)*envBrdf(vec3(.04),rough,nv)*uFill;
+    if(${near ? 'true' : 'm>1e-4'}){
+      vec3 oV=normalize(qrot(vec4(-fQ.xyz,fQ.w),uEye-vW)); vec3 cam=vO; float core=0.,wide=0.; const float RD=.034;
+      const vec2 EM[3]=vec2[3](vec2(.005968,.003260),vec2(-.005807,.003539),vec2(-.000161,-.006798));
+      for(int k=0;k<3*uOne;k++){ vec3 q=vec3(EM[k].x,.0035,EM[k].y)-cam; float b=length(q-oV*dot(q,oV))/RD; core+=exp(-b*b*26.); ${near ? 'if(m>1e-4) ' : ''}wide+=exp(-b*b*5.2); }
+      if(m>1e-4){ float nvv=clamp(dot(N,V),0.,1.); float rim=pow(1.-nvv,1.6); vec3 hue=t/(m+1e-5); vec3 deep=pow(hue,vec3(2.5)),hot=mix(hue,vec3(1),.35);
+        vec3 e=hot*core*9.5+mix(hue,deep,.35)*wide*1.35*ridge+deep*(.30+.22*(1.-rim))*ridge; col+=e*m; }
+      ${near ? 'col*=1.-.55*min(core*.8,1.)*(1.-min(m*8.,1.));' : ''}
+    }
   }
   col+=emit;
   if(vM.z>0){ // blade tips are painted pale so a stopped rotor can be seen
@@ -212,12 +224,12 @@ void main(){
   float cov=(ov(a,S,w)+ov(a+PI,S,w))/S; float even=w/PI; cov=mix(cov,even,smoothstep(.30,.62,s));
   cov*=1.+.16*smoothstep(.3,.6,s)*cos(2.*(a-.4)); // a last trace of the blades drifting round
   float solid=1.-smoothstep(.035,.17,s); cov*=1.-solid; cov*=edge;
-  vec3 V=uEye-vW; float d=length(V); V/=d; vec3 N=vN.xyz; float nv=dot(N,V),av=abs(nv); float al=clamp(cov*(1.+1.4*pow(1.-av,3.)),0.,1.)*.92;
+  vec3 V=uEye-vW; float d=length(V); V/=d; vec3 N=vN.xyz; float nv=dot(N,V),av=abs(nv),a1=1.-av,a2=a1*a1; float al=clamp(cov*(1.+1.4*a2*a1),0.,1.)*.92;
   float tip=smoothstep(.0905-e,.0917+e,r)*smoothstep(.1005,.095,r); vec3 alb=mix(vec3(.030,.032,.036),vec3(.13,.133,.137),tip); vec3 F=nv>0.?N:-N;
   vec3 rad=alb*envDiff(F)*uFill;
   // blades fan their faces around the radius, so a highlight lies along it: a bow tie that stays put while the rotor turns
-  vec3 rw=normalize(vRW+1e-6); vec3 G=normalize(vec3(DUSK_DIR.x,.05,DUSK_DIR.z)),H=normalize(G+V); float hr=dot(H,rw),ht=dot(H,N); float fr=.05+.95*pow(1.-clamp(dot(V,H),0.,1.),5.);
-  rad+=skyRadiance(G)*fr*exp(-hr*hr/.02)*smoothstep(.2,.8,abs(ht))*1.5; rad+=envSpec(reflect(-V,F),.55)*(.04+.5*pow(1.-av,5.))*uFill;
+  vec3 rw=normalize(vRW+1e-6); vec3 G=normalize(vec3(DUSK_DIR.x,.05,DUSK_DIR.z)),H=normalize(G+V); float hr=dot(H,rw),ht=dot(H,N); float f1=1.-clamp(dot(V,H),0.,1.),f2=f1*f1,fr=.05+.95*f2*f2*f1;
+  rad+=skyRadiance(G)*fr*exp(-hr*hr/.02)*smoothstep(.2,.8,abs(ht))*1.5; rad+=envSpec(reflect(-V,F),.55)*(.04+.5*a2*a2*a1)*uFill;
   // lamp from below: the body hides it near the hub, the outer rim of the disc catches it
   vec3 C=vL.rgb*I; float dh=length(vO.xz),d2=dh*dh+vO.y*vO.y; float vis=1.-smoothstep(.20,.46,vO.y/dh); float lit=vO.y/sqrt(d2)/d2*(.18+.82*vis)*(nv<0.?1.:.42);
   vec3 L=normalize(vC-vW),H2=normalize(L+V); float h2=dot(H2,rw); rad+=C*lit*(alb*.3183*1.6+.010*exp(-h2*h2/.012));
@@ -269,24 +281,50 @@ export async function create(gl, opts = {}) {
   const dvao = gl.createVertexArray(), dbuf = gl.createBuffer(); gl.bindVertexArray(dvao); gl.bindBuffer(gl.ARRAY_BUFFER, dbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(dv), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
 
   // machines from .. to of one array, for the vertex array that is bound
-  const upload = (data, to, from = 0) => {
-    let s = sent.get(data); if (!s) { s = { buf: gl.createBuffer(), at: -1, n: 0 }; sent.set(data, s); gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); } else gl.bindBuffer(gl.ARRAY_BUFFER, s.buf);
+  const upload = (data, to, from = 0, pads = undefined) => {
+    let s = sent.get(data); if (!s) {
+      const cap = (data.length / STRIDE) | 0, t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 5, Math.max(1, cap));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      s = { buf: gl.createBuffer(), tex: t, tArr: new Float32Array(cap * 20), at: -1, n: 0, tAt: -1, tN: 0, pAt: -1, pN: 0 }; sent.set(data, s);
+      gl.bindBuffer(gl.ARRAY_BUFFER, s.buf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+    } else gl.bindBuffer(gl.ARRAY_BUFFER, s.buf);
     if (s.at !== stamp || to > s.n) { s.at = stamp; s.n = to; gl.bufferSubData(gl.ARRAY_BUFFER, 0, data, 0, to * STRIDE); } bindInst(from);
+    if (pads !== undefined) {
+      const needP = !!(pads && !pads.empty), fresh = s.tAt !== stamp || to > s.tN, needN = needP && (s.pAt !== stamp || to > s.pN);
+      if (fresh || needN) {
+        const aF = s.tAt === stamp ? s.tN : 0, aP = s.pAt === stamp ? s.pN : 0;
+        const a = fresh && needN ? Math.min(aF, aP) : fresh ? aF : aP;
+        const ta = s.tArr;
+        for (let i = a; i < to; i++) {
+          const o = i * STRIDE, q = i * 20;
+          if (i >= aF) for (let k = 0; k < 16; k++) ta[q + k] = data[o + k];
+          if (needP && i >= aP) pads.sample(data[o], data[o + 1], data[o + 2], ta, q + 16);
+          else if (i >= aF) ta[q + 16] = ta[q + 17] = ta[q + 18] = 0;
+        }
+        if (fresh) { s.tAt = stamp; s.tN = to; }
+        if (needP && needN) { s.pAt = stamp; s.pN = to; }
+        gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, s.tex);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, 5, to - a, gl.RGBA, gl.FLOAT, ta, a * 20);
+      }
+    }
+    return s;
   };
   const tex = (unit, target, t, loc) => { if (!loc) return; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(target, t); gl.uniform1i(loc, unit); };
   const setup = (pr, f, o) => {
     gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uVP, false, o.viewProj || f.viewProj); const e = o.eye || (f.mirrored && f.eye[1] > 0 ? [f.eye[0], -f.eye[1], f.eye[2]] : f.eye); gl.uniform3f(pr.u.uEye, e[0], e[1], e[2]); gl.uniform1f(pr.u.uHour, hour.k);
-    gl.uniform1f(pr.u.uClipY, o.clipY ?? (f.mirrored ? 0 : -1e4)); gl.uniform1f(pr.u.uClipSign, 1); gl.uniform1f(pr.u.uFill, o.fill ?? opts.fill ?? FILL); gl.uniform1f(pr.u.uDamp, o.damp ?? 1); gl.uniform3fv(pr.u.uRot, ROT); if (pr.u.uMats) gl.uniform4fv(pr.u.uMats, MATS); gl.uniform1f(pr.u.uFlat, o.flat ? 1 : 0);
-    tex(0, gl.TEXTURE_CUBE_MAP, K.envS, pr.u.uEnvS); tex(1, gl.TEXTURE_CUBE_MAP, K.envD, pr.u.uEnvD);
+    gl.uniform1f(pr.u.uClipY, o.clipY ?? (f.mirrored ? 0 : -1e4)); gl.uniform1f(pr.u.uClipSign, 1); gl.uniform1f(pr.u.uFill, o.fill ?? opts.fill ?? FILL); gl.uniform1f(pr.u.uDamp, o.damp ?? 1); gl.uniform3fv(pr.u.uRot, ROT); if (pr.u.uMats) gl.uniform4fv(pr.u.uMats, MATS); gl.uniform1f(pr.u.uFlat, o.flat ? 1 : 0); if (pr.u.uOne) gl.uniform1i(pr.u.uOne, 1);
+    tex(0, gl.TEXTURE_CUBE_MAP, K.envS, pr.u.uEnvS); tex(1, gl.TEXTURE_CUBE_MAP, K.envD, pr.u.uEnvD); tex(4, gl.TEXTURE_3D, K.noise3, pr.u.uNoise3);
   };
   let mt = null; // the machines upside down in the wet ground
   const api = {
     lod, mirrorTex: null, fresh() { stamp++; }, // the instance arrays hold a new frame
     // Solid parts, then still or slow blades, of machines from .. from + count. detail 'near' | 'mid' | 'far'. o: {pads: ground.padMap, fill, damp}
     draw(f, data, count, detail = 'near', o = {}, from = 0) {
-      if (!count) return; const m = lod[detail], pr = m.pr; gl.bindVertexArray(m.vao); upload(data, from + count, from); setup(pr, f, o);
-      tex(2, gl.TEXTURE_2D, K.atlas, pr.u.uAtlas);
-      tex(3, gl.TEXTURE_2D, o.pads ? o.pads.flux : K.atlas, pr.u.uFlux); if (o.pads) gl.uniform4f(pr.u.uPadMap, o.pads.x - o.pads.pitch / 2, o.pads.z - o.pads.pitch / 2, 1 / (o.pads.pitch * o.pads.cols), 1 / (o.pads.pitch * o.pads.rows)); else gl.uniform4f(pr.u.uPadMap, 0, 0, 0, 0);
+      if (!count) return; const m = lod[detail], pr = m.pr; gl.bindVertexArray(m.vao); const s = upload(data, from + count, from, o.pads || null); setup(pr, f, o);
+      tex(2, gl.TEXTURE_2D, K.atlas, pr.u.uAtlas); tex(3, gl.TEXTURE_2D, s.tex, pr.u.uInst);
+      gl.uniform1i(pr.u.uBase, from); gl.uniform1f(pr.u.uHasNear, o.pads && !o.pads.empty ? 1 : 0);
       gl.enable(gl.CULL_FACE); gl.cullFace(f.mirrored || o.flip ? gl.FRONT : gl.BACK); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
       gl.drawElementsInstanced(gl.TRIANGLES, m.opaque[1], m.type, 0, count);
       let still = false; for (let i = from; i < from + count && !still; i++) still = data[i * STRIDE + 11] < 0.17;
@@ -317,7 +355,7 @@ export async function create(gl, opts = {}) {
     },
     dispose() {
       for (const m of Object.values(lod)) { m.bufs.forEach((b) => gl.deleteBuffer(b)); gl.deleteVertexArray(m.vao); }
-      [pn, pm, pd].forEach((q) => gl.deleteProgram(q.p)); sent.forEach((s) => gl.deleteBuffer(s.buf)); gl.deleteBuffer(dbuf); gl.deleteVertexArray(dvao); if (mt) { gl.deleteTexture(mt.tex); gl.deleteRenderbuffer(mt.rb); gl.deleteFramebuffer(mt.fbo); }
+      [pn, pm, pd].forEach((q) => gl.deleteProgram(q.p)); sent.forEach((s) => { gl.deleteBuffer(s.buf); gl.deleteTexture(s.tex); }); gl.deleteBuffer(dbuf); gl.deleteVertexArray(dvao); if (mt) { gl.deleteTexture(mt.tex); gl.deleteRenderbuffer(mt.rb); gl.deleteFramebuffer(mt.fbo); }
     },
   };
   [pz, pg, pk].forEach((q) => gl.deleteProgram(q.p));

@@ -55,7 +55,7 @@ function flight(u, o) {
   o.x = o.tall ? mix(2, -8, k) : mix(-26, 22, k); o.y = mix(121, o.tall ? 118 : 109, k); o.z = mix(-356, -274, k); o.yaw = mix(.72, .47, k); o.pitch = .07; o.roll = mix(.20, .40, k); o.turn = mix(.06, -.08, k); return o;
 }
 
-export function build(n, seed = 1, opt = {}) {
+export function* buildSteps(n, seed = 1, opt = {}) {
   const tall = opt.tall ?? n < 2600, count = opt.birds || (tall ? 5 : 7), plan = (tall ? TALL : SKEINS)[count] || SKEINS[7];
   // a bird of span b seats about .0765 b^2 lights at a safe distance: more machines than that need larger birds
   const grow = clamp(sqrt(n / (.0765 * plan.reduce((a, b) => a + b[3] ** 2, 0))), 1, 1.3), lay = plan.map(([x, y, z, b, p]) => [x * grow, y > 0 ? y * mix(1, grow, .5) : y, z * grow, max(b, min(90, b * grow)), p]);
@@ -66,7 +66,8 @@ export function build(n, seed = 1, opt = {}) {
   // per light: wing lights keep station k, blend f, chord offset x, layer h, finger lift; body lights keep place and normal
   const A = new Float32Array(n * 8), base = new Float32Array(n), kind = new Uint8Array(n);
   let at = 0;
-  lay.forEach((b, bi) => {
+  for (let bi = 0; bi < lay.length; bi++) {
+    const b = lay[bi];
     const N = round(left * b[3] ** 2 / area); area -= b[3] ** 2; // what one bird cannot seat at a safe distance goes to the next
     const B = { i: bi, from: at, to: at, S: b[3] / SPAN, off: b, phase: b[4] + (R() - .5) * .04, amp: 1 + (R() - .5) * .04, w1: R() * TAU, w2: R() * TAU, yaw: (R() - .5) * .07, roll: (R() - .5) * .08, m: new Float32Array(12) };
     // direction to the viewer in this bird's own frame, half way through the scroll
@@ -80,7 +81,8 @@ export function build(n, seed = 1, opt = {}) {
       at++;
     }
     birds.push(B); delete B.pts;
-  });
+    yield;
+  }
 
   const fl = { tall }, loop = T * BEATS;
   function pose(t, u, P, G, eye = EYE0) {
@@ -101,12 +103,12 @@ export function build(n, seed = 1, opt = {}) {
           g *= 1 + A[j + 6] * .30 * B.push;
           const vx = ex - x, vy = ey - y, vz = ez - z;
           g *= behindBody(x, y, z, vx, vy, vz);
-          if (g > .001) g *= behindWing(W, x, y, z, vx, vy, vz, -sg, .10);
+          if (g > .001) g *= behindWing(B, W, x, y, z, vx, vy, vz, -sg, .10);
         } else {
           x = A[j]; y = A[j + 1] - heave * ss(.06, .30, x) * .85; z = A[j + 2];
           const vx = ex - x, vy = ey - y, vz = ez - z;
           if (!A[j + 6]) { const l = 1 / sqrt(vx * vx + vy * vy + vz * vz + 1e-9), f = (A[j + 3] * vx + A[j + 4] * vy + A[j + 5] * vz) * l, r = 1 - abs(f); g *= max(clamp((f + .20) * 4), A[j + 7]) * (.62 + .75 * r * r + .30 * max(f, 0)); }
-          if (g > .001) g *= behindWing(W, x, y, z, vx, vy, vz, 1, .06) * behindWing(W, x, y, z, vx, vy, vz, -1, .06);
+          if (g > .001) g *= behindWing(B, W, x, y, z, vx, vy, vz, 1, .06) * behindWing(B, W, x, y, z, vx, vy, vz, -1, .06);
         }
         const o = i * 3; x *= S; y *= S; z *= S;
         P[o] = m[9] + m[0] * x + m[3] * y + m[6] * z; P[o + 1] = max(2.5, m[10] + m[1] * x + m[4] * y + m[7] * z); P[o + 2] = m[11] + m[2] * x + m[5] * y + m[8] * z;
@@ -116,6 +118,7 @@ export function build(n, seed = 1, opt = {}) {
   }
   return { name: 'geese', count: n, size: tall ? [130, 210, 130] : [270, 170, 190], loop, seconds: 24, tint, pose, birds: lay.length, bird, side, kind, debug: birds };
 }
+export function build(n, seed = 1, opt = {}) { const it = buildSteps(n, seed, opt); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
 
 // ---------- the beat ----------
 const K = 32, DS = SMAX / (K - 1);
@@ -140,7 +143,7 @@ function beat(B, t) {
 }
 // stations along the wing: spar point, chord direction, normal (bird frame, right wing)
 function wing(B) {
-  const W = B.W || (B.W = new Float32Array(K * 9)), w = B.w, A = B.A; let X = 0, Y = ROOT.y, Z = ROOT.z;
+  const W = B.W || (B.W = new Float32Array(K * 9)), w = B.w, A = B.A; let X = 0, Y = ROOT.y, Z = ROOT.z, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (let k = 0; k < K; k++) {
     const s = k * DS, o = s / SMAX, l = w - M.lag * o, hand = ss(.20, .46, s), tip = max(0, (s - .36) / .43), dn = sin(l), up = (1 - sin(l + M.fold)) * .5, fold = up * A;
     const th = M.up + M.arm * A * cos(l) - M.wrist * fold * hand + M.bend * dn * tip * tip * A + .16 * hand; // shoulder, wrist folding on the way up, feathers bent by the air
@@ -148,11 +151,13 @@ function wing(B) {
     const tw = M.twist * ((-.13 * dn + .16 * fold) * (.25 + .75 * o) + .03); // leading edge down when it pushes, up when it returns
     const ct = cos(th), st = sin(th), cs = cos(sw), sn = sin(sw), ca = cos(tw), sa = sin(tw), a = k * 9;
     W[a] = X0 + X; W[a + 1] = Y; W[a + 2] = Z;
+    if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z;
     const cy = sn * st, cz = sn * ct; // chord before the twist: forward, and out along the span when swept
     W[a + 3] = ca * cs; W[a + 4] = ca * cy + sa * ct; W[a + 5] = ca * cz - sa * st;
     W[a + 6] = -sa * cs; W[a + 7] = ca * ct - sa * cy; W[a + 8] = -ca * st - sa * cz;
     X -= sn * DS; Y += cs * st * DS; Z += cs * ct * DS;
   }
+  B.wy0 = y0; B.wy1 = y1; B.wz0 = z0; B.wz1 = z1;
 }
 
 // ---------- what hides what (bird frame, soft edges) ----------
@@ -161,8 +166,10 @@ function behindBody(x, y, z, vx, vy, vz) { // ray to the eye against the trunk e
   const A = qx * qx + qy * qy + qz * qz, Bq = px * qx + py * qy + pz * qz; if (Bq > 0) return 1;
   const d2 = px * px + py * py + pz * pz - Bq * Bq / A; return clamp((d2 - .80) * 3.2);
 }
-function behindWing(W, x, y, z, vx, vy, vz, sg, keep) { // ray against the wing sheet on side sg
-  const pz = z * sg, dz = vz * sg; let g = 1;
+function behindWing(B, W, x, y, z, vx, vy, vz, sg, keep) { // ray against the wing sheet on side sg
+  const pz = z * sg, dz = vz * sg;
+  if ((pz < B.wz0 && dz <= 0) || (pz > B.wz1 && dz >= 0) || (y < B.wy0 && vy <= 0) || (y > B.wy1 && vy >= 0)) return 1;
+  let g = 1;
   for (let k = 1; k < K - 3; k += 3) {
     const a = k * 9, b = a + 27, y0 = W[a + 1] - y, z0 = W[a + 2] - pz, ey = W[b + 1] - W[a + 1], ez = W[b + 2] - W[a + 2], det = vy * ez - dz * ey;
     if (abs(det) < 1e-6) continue; const l = (y0 * ez - z0 * ey) / det; if (l <= 1e-4) continue; const f = (y0 * dz - z0 * vy) / det; if (f < 0 || f >= 1) continue;
@@ -196,14 +203,25 @@ function place(B, N, v, R, last) {
     p.q = q; return p;
   };
   // squared distance in units of the least allowed: under 1 is too close
-  const gap = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; let m = (x * x + y * y + z * z) / (DMIN * DMIN); if (m > 4) return m; for (let i = 3; i < Q; i += 3) { const x = a[i] - b[i], y = a[i + 1] - b[i + 1], z = a[i + 2] - b[i + 2], e = (x * x + y * y + z * z) / (DBEAT * DBEAT); if (e < m) m = e; } return m; };
+  const DMIN2 = DMIN * DMIN, DBEAT2 = DBEAT * DBEAT, CELL = DMIN * 2, INV_C = 1 / CELL, GSIZE = 1024, GMASK = GSIZE - 1;
+  const gHead = new Int32Array(GSIZE), gNext = new Int32Array(2048), gKey = (x, y, z) => (((Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0) & GMASK);
+  const gap = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; let m = (x * x + y * y + z * z) / DMIN2; if (m > 4) return m; for (let i = 3; i < Q; i += 3) { const x = a[i] - b[i], y = a[i + 1] - b[i + 1], z = a[i + 2] - b[i + 2], e = (x * x + y * y + z * z) / DBEAT2; if (e < m) m = e; } return m; };
+  const closeTo = (q, out) => {
+    const cx = Math.floor(q[0] * INV_C), cy = Math.floor(q[1] * INV_C), cz = Math.floor(q[2] * INV_C);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (let i = gHead[gKey(cx + dx, cy + dy, cz + dz)]; i >= 0; i = gNext[i]) if (gap(out[i].q, q) < 1) return true;
+    }
+    return false;
+  };
   const run = (d, need) => {
-    const out = [], put = (p) => { where(p); for (const o of out) if (gap(o.q, p.q) < 1) return false; out.push(p); return true; };
+    gHead.fill(-1);
+    const out = [], addOut = (p) => { const idx = out.length, q = p.q, h = gKey(Math.floor(q[0] * INV_C), Math.floor(q[1] * INV_C), Math.floor(q[2] * INV_C)); gNext[idx] = gHead[h]; gHead[h] = idx; out.push(p); };
+    const put = (p) => { where(p); if (closeTo(p.q, out)) return false; addOut(p); return true; };
     const wingPt = (sg, s, x, h, g, c, more) => ({ w: sg, s, x, h, g, c, ...more });
     const both = (s, x, h, g, c, more) => { put(wingPt(1, s, x, h, g, c, more)); put(wingPt(-1, s, x, h, g, c, more)); };
     const skinPt = (x, a, g, c) => { const p = skin(x, a); return { p, n: skinN(x, a), g, c }; };
     const H = .87, S0 = .034; // two layers of feathers, H metres either side of the wing's plane; the wing starts at the flank
-    const walk = (f, step, from = 0) => { let last = f(0), acc = -from; const res = from ? [] : [[0, last]]; for (let i = 1; i <= 400; i++) { const p = f(i / 400), l = hypot(...p.map((e, k) => e - last[k])) * S; acc += l; last = p; if (acc >= step) { acc -= step; res.push([i / 400, p]); } } return res; };
+    const walk = (f, step, from = 0) => { let last = f(0), acc = -from; const res = from ? [] : [[0, last]]; for (let i = 1; i <= 400; i++) { const p = f(i / 400), dx = p[0] - last[0], dy = p[1] - last[1], dz = p.length > 2 ? p[2] - last[2] : 0, l = sqrt(dx * dx + dy * dy + dz * dz) * S; acc += l; last = p; if (acc >= step) { acc -= step; res.push([i / 400, p]); } } return res; };
 
     // bill, head and neck, trunk: the outline as this viewer sees it, then a strand down the middle of the neck
     const col = (x, a) => { const top = ss(.10, .75, sin(a)); let c = lerp3(C.breast, C.neck, ss(.10, .24, x)); c = lerp3(c, C.cheek, ss(.33, .38, x)); if (x < .16) c = lerp3(c, C.back, top * ss(.18, .08, x)); return x > .424 ? C.bill : c; };
@@ -236,14 +254,23 @@ function place(B, N, v, R, last) {
     // fill, sparser than the lines: flank and breast toward the viewer first, a few on the far side, coverts and vanes
     const lines = out.length;
     if (need && lines < need) { // farthest point first: every new light goes where the gap is widest
-      const cand = [], push = (p, wt) => { where(p); let m = 1e9; for (const o of out) { const e = gap(o.q, p.q); if (e < m) m = e; if (m < 1) return; } cand.push({ p, m, wt }); };
+      const ox = new Float32Array(lines), oy = new Float32Array(lines), oz = new Float32Array(lines);
+      for (let i = 0; i < lines; i++) { const q = out[i].q; ox[i] = q[0]; oy[i] = q[1]; oz[i] = q[2]; }
+      const cand = [], push = (p, wt) => {
+        where(p); const q = p.q; if (closeTo(q, out)) return;
+        const x0 = q[0], y0 = q[1], z0 = q[2]; let m = 1e9, d2m = 1e9;
+        for (let i = 0; i < lines; i++) { const dx = ox[i] - x0, dy = oy[i] - y0, dz = oz[i] - z0, d2 = dx * dx + dy * dy + dz * dz; if (d2 < d2m) d2m = d2; }
+        m = d2m / DMIN2;
+        if (m <= 4) { const cx = Math.floor(x0 * INV_C), cy = Math.floor(y0 * INV_C), cz = Math.floor(z0 * INV_C); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) for (let i = gHead[gKey(cx + dx, cy + dy, cz + dz)]; i >= 0; i = gNext[i]) { const e = gap(out[i].q, q); if (e < m) m = e; } }
+        cand.push({ p, m, wt });
+      };
       for (let i = 0; i < 1500; i++) { const x = mix(-.27, .42, R()), [, h, w] = body(x); if (R() > (h + w) / .15) continue; const a = R() * TAU, q = skinN(x, a), f = q[0] * v[0] + q[1] * v[1] + q[2] * v[2]; push(skinPt(x, a, .72 * lum(x, a), col(x, a)), f > -.1 ? 1.5 : .5); }
       for (let i = 0; i < 500; i++) { const x = mix(-.20, .12, R()), a = R() * TAU, o = skinPt(x, a, .5 * lum(x, a), col(x, a)), c0 = body(x)[0]; o.p[1] = c0 + (o.p[1] - c0) * .46; o.p[2] *= .46; push(o, .6); } // the machines inside the trunk
       for (let i = 0; i < 1500; i++) { const s = mix(S0, .45, R()), x = mix(line(TRAIL, s) + .01, line(LEAD, s) - .01, R()), k = (line(LEAD, s) - x) / .24; push(wingPt(1, s, x, R() < .5 ? H : -H, mix(.20, .06, clamp(k * 1.6)), lerp3(C.warm, k < .4 ? C.covert : C.shaft, ss(.0, .24, s))), 1); }
       while (out.length < need) {
-        let b = null, bv = 0; for (const c of cand) if (c.m >= 1 && c.m * c.wt > bv) { bv = c.m * c.wt; b = c; }
-        if (!b) break; const add = [b.p]; if (b.p.w && out.length + 1 < need) { const p = where(wingPt(-1, b.p.s, b.p.x, b.p.h, b.p.g, b.p.c)); if (out.every((o) => gap(o.q, p.q) >= 1)) add.push(p); }
-        for (const p of add) { out.push(p); for (const c of cand) if (c.m >= 1) { const e = gap(c.p.q, p.q); if (e < c.m) c.m = e; } }
+        let b = null, bv = 0; for (let i = 0; i < cand.length; i++) { const c = cand[i]; if (c.m >= 1 && c.m * c.wt > bv) { bv = c.m * c.wt; b = c; } }
+        if (!b) break; const add = [b.p]; if (b.p.w && out.length + 1 < need) { const p = where(wingPt(-1, b.p.s, b.p.x, b.p.h, b.p.g, b.p.c)); if (!closeTo(p.q, out)) add.push(p); }
+        for (const p of add) { addOut(p); const pq = p.q; for (let i = 0; i < cand.length; i++) { const c = cand[i]; if (c.m >= 1) { const e = gap(c.p.q, pq); if (e < c.m) c.m = e; } } }
       }
     }
     out.lines = lines; return out;
