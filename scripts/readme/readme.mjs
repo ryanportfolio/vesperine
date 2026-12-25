@@ -54,10 +54,10 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 
 | Control | What it does |
 |---|---|
-| Scroll, swipe, <kbd>Space</kbd>, <kbd>↓</kbd> | play |
+| Scroll, swipe, <kbd>Space</kbd>, <kbd>↓</kbd>, or **Start the show** | play |
 | Scroll back, <kbd>↑</kbd> | hold |
 | <kbd>Home</kbd>, <kbd>End</kbd> | go to the start or the end |
-| Click a drone, or **Follow a drone** | fly beside it, <kbd>Esc</kbd> leaves |
+| Click or tap a drone | fly beside it, <kbd>Esc</kbd> leaves |
 | Speaker button | music on or off |
 | \`?open\` | skips the question about sound |
 | \`?n=1792\` | the phone version on any screen |

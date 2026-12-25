@@ -1,7 +1,6 @@
 // Page side: text at once, then the evening. The show plays by itself once the visitor has begun to scroll, and the page's scroll position follows it.
 import { spring } from './scroll.js';
 import { FILM as F } from './show.js';
-import { RIDERS } from './camera.js';
 import { createRoute, SCENES, HOME } from './route.js';
 import { createEntry } from './entry.js';
 import { flyButton, drive, tick as flySigns } from './parts/signs.js';
@@ -45,7 +44,7 @@ let eager = false, ours = 0, strayAt = 0, deafTill = 0, seen = 0, landed = 0, pu
 const live = () => !dead && !(asPictures() && reduceQ.matches) && (!!E || (performance.now() < 6000 && 'WebGL2RenderingContext' in window && !q.has('nogl')));
 function forward() { if (entry.open) entry.choose(false); /* a scroll on the first screen means: go on, without sound, and start the show after the opening */ callOff(); eager = true; if (!E || dead) return; if (E.paused) play(true); if (route.next == null) route.play(); button(); }
 function back() { callOff(); eager = false; if (!E || route.next != null || route.waiting || route.held || E.clock > F.end - 2) return; if (E.clock < HOME + 0.05) route.rest(0); /* also in a pause: a start asked for is taken back */ else if (E.paused) return; else route.hold(E.clock, E.now.v); button(); }
-function jump(film) { if (!E || dead) return; if (entry.open && film <= HOME) return entry.choose(false); if (entry.open || E.prelude) { if (film <= HOME) { eager = false; route.rest(0); return; } entry.shut(); } /* also while the strings still fade: they go in the dark of the cut */ callOff(); eager = false; calm = true; strayAt = 0; route.go(film); }
+function jump(film) { if (!E || dead) return; if (entry.open && film <= HOME) return entry.choose(false); if (entry.open || E.prelude) { if (film <= HOME && route.next == null && !E.dark) { eager = false; calm = true; route.rest(0); return; } entry.shut(); } /* also while the strings still fade: they go in the dark of the cut */ callOff(); eager = false; calm = true; strayAt = 0; route.go(film); }
 function steer(dy) { const t = performance.now(); if (t - pushAt > 300) { push = 0; calm = false; } else if (push * dy < 0) push = 0; pushAt = t; if (calm) return; push += dy; if (push >= 4) forward(); else if (push <= -30) back(); } // a slip of the finger does not hold the show
 const land = () => { const to = route.land(); landed = to.v < 0 ? HOME : to.film; if (route.waiting && eager) route.play(); /* asked for on the way home */ jumpTo(route.yAt(landed)); button(); return to; }; // in the dark
 addEventListener('wheel', (e) => { inputAt = performance.now(); if (e.ctrlKey || !live() || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; e.preventDefault(); steer(e.deltaY * (e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? vh : 1)); }, { passive: false });
@@ -57,7 +56,7 @@ addEventListener('touchmove', (e) => {
 addEventListener('keydown', (e) => {
   inputAt = performance.now(); if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !live() || (e.key === ' ' && e.target.closest?.('button'))) return;
   const way = { ArrowDown: 1, PageDown: 1, ' ': e.shiftKey ? -1 : 1, ArrowUp: -1, PageUp: -1 }[e.key]; if (way) { e.preventDefault(); way > 0 ? forward() : back(); }
-  else if ((e.key === 'Home' || e.key === 'End') && E && !asPictures()) { e.preventDefault(); jump(route.begin(e.key === 'Home' ? 'hero' : 'end')); }
+  else if ((e.key === 'Home' || e.key === 'End') && E && !asPictures()) { e.preventDefault(); jump(route.begin(e.key === 'Home' ? 'hero' : 'end')); } else if (e.key === 'Home') eager = false; // before the show is there
 });
 addEventListener('scroll', () => { seen = scrollY; if (E && live() && !asPictures() && Math.abs(scrollY - ours) > 3 && performance.now() > deafTill) strayAt = performance.now(); }, { passive: true });
 addEventListener('popstate', () => { setTimeout(() => { if (route.next != null && E && !asPictures()) route.go(placeAt(scrollY)); }, 50); }); // Back before a jump was made: the page has not moved yet, so nothing else would tell
@@ -95,7 +94,7 @@ function words(dt) {
   for (const s of scenes) {
     if (!s.pin) continue; const [a, b] = SHOW[s.id], open = s.id === 'hero' && (!E || dead) ? false : dumb ? s.want : f >= a && f <= b && !E.dark && (s.id !== 'landing' || alone < 1.4) && (s.id !== 'hero' || !opening()), to = open ? 1 : 0, here = !dumb && (open || s.in > 0); if (here !== s.here) { s.here = here; update(scrolled); }
     if (to === s.in) continue;
-    const wasIn = s.in; s.in = to ? Math.min(1, s.in + dt / 0.4) : Math.max(0, s.in - dt / 0.26); if (!wasIn && s.in > 0) nextRead = nextSlow = 0; s.pin.style.setProperty('--in', smooth(s.in).toFixed(3)); s.pin.classList.toggle('out', s.in === 0); moved = true;
+    const wasIn = s.in; s.in = to ? Math.min(1, s.in + dt / 0.4) : Math.max(0, s.in - dt / 0.26); if (!wasIn && s.in > 0) nextRead = nextSlow = 0; s.pin.style.setProperty('--in', smooth(s.in).toFixed(3)); if (!s.in && !dumb && s.pin.contains(document.activeElement)) quietly(pauseBtn); /* the button goes: the keyboard stays in view */ s.pin.classList.toggle('out', s.in === 0); moved = true;
   }
   if (!dumb) for (const [id, from] of LAST) if (f >= from) { mark(id); break; }
   if (moved) shade();
@@ -138,17 +137,14 @@ function riding(dt, time) {
 // a thin ring keeps the followed machine findable once the camera has swung out to its figure
 const ring = $('[data-ring]');
 function ringed() { const k = E.follow >= 0 ? smooth((E.swing - 0.35) / 0.4) * smooth((E.followW - 0.8) / 0.15) : 0; if (ring.hidden !== k < 0.02) ring.hidden = k < 0.02; if (k < 0.02) return; E.project(E.follow, spot); ring.style.opacity = k.toFixed(2); ring.style.transform = `translate(${spot[0].toFixed(1)}px,${spot[1].toFixed(1)}px)`; }
-const say = (t) => { $('[data-say]').textContent = t; }, ride = $('[data-ride]'); let backTo = null; new ResizeObserver(() => { if (E?.follow >= 0) shade(); }).observe(ride);
-function follow(i, from) {
+const say = (t) => { $('[data-say]').textContent = t; }, ride = $('[data-ride]'); new ResizeObserver(() => { if (E?.follow >= 0) shade(); }).observe(ride);
+function follow(i) {
   if (!E || dead || i < 0) return; callOff(); if (still && !userPlay) play(true); if (E.paused) play(true);
-  E.follow = E.lastFollow = i; root.dataset.follow = ''; ride.hidden = false; set('ridename', 'Drone ' + fmt(i + 1)); backTo = from || null; nextFact = 0; shade();
-  say(`Following drone ${fmt(i + 1)}. Press Escape to go back.`); if (from) $('[data-act=leave]').focus({ preventScroll: true });
+  E.follow = E.lastFollow = i; root.dataset.follow = ''; ride.hidden = false; set('ridename', 'Drone ' + fmt(i + 1)); nextFact = 0; shade();
+  say(`Following drone ${fmt(i + 1)}. Press Escape to go back.`);
 }
 function quietly(el) { const hush = (e) => e.stopPropagation(); addEventListener('focusin', hush, { capture: true }); el.focus({ preventScroll: true }); removeEventListener('focusin', hush, { capture: true }); } // focus without the scroll layer going there
-function leave() { if (!E || E.follow < 0) return; E.follow = -1; delete root.dataset.follow; ride.hidden = true; shade(); say('Back to the show.'); if (asPictures()) update(scrolled); let to = backTo; backTo = null; if (to) { const r = to.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || to.closest('.out')) to = $('.top nav a[aria-current]') || $('.pause'); } // the button has scrolled away: the lamp of this section, always in view, so the next Tab or Space does not throw the reader across the page
-  if (to) requestAnimationFrame(() => requestAnimationFrame(() => { quietly(to); })); }
-// a lit machine near the middle of the view, not one behind the text
-function anyDrone() { const w = E.w, h = E.h; let near = -1, best = 1e9; for (const i of RIDERS[n] || []) { E.project(i, spot); if (spot[2] < 1 || spot[0] < 0 || spot[0] > w || spot[1] < 0 || spot[1] > h) continue; const d = Math.hypot(spot[0] - w * 0.5, spot[1] - h * 0.35); if (d < best) { best = d; near = i; } } if (near >= 0) return near; if (RIDERS[n]) return RIDERS[n][RIDERS[n].length >> 1]; for (const [x, y] of [[0.5, 0.36], [0.4, 0.4], [0.6, 0.4], [0.5, 0.55], [0.3, 0.3], [0.7, 0.3]]) { const i = E.pick(w * x, h * y, Math.min(w, h) * 0.3); if (i >= 0 && E.inst[i * 16 + 3] > 0.05) return i; } return E.hero; }
+function leave() { if (!E || E.follow < 0) return; E.follow = -1; delete root.dataset.follow; ride.hidden = true; shade(); say('Back to the show.'); if (asPictures()) update(scrolled); }
 
 // --- pause, reduced motion
 const pauseBtn = $('[data-act=pause]'), note = $('[data-note]');
@@ -184,10 +180,10 @@ function visit(a) { const el = $(a.hash), s = scenes.find((x) => x.el === el); h
 // links inside the page, before the scroll layer hears of them: with the show running they move the show, and the page comes along
 document.addEventListener('click', (e) => {
   if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; const a = e.target.closest?.('a[href^="#"]'); if (!a) return; if (a === again && lighting) { e.preventDefault(); return; } callOff();
-  if (E?.follow >= 0 && a.closest('.top')) { backTo = null; leave(); } if (!E || dead || asPictures()) return; e.preventDefault();
+  if (E?.follow >= 0 && a.closest('.top')) leave(); if (!E || dead || asPictures()) return; e.preventDefault();
   if (a === again && E.now.name === 'dark') { E.flare = true; lighting = setTimeout(() => { lighting = 0; visit(a); }, 1050); } else visit(a);
 }, true);
-document.addEventListener('click', (e) => { const act = e.target.closest('[data-act]')?.dataset.act; if (!act || !E) return; if (act === 'pause') { if (E.paused && route.waiting && !posed && opening()) play(true); /* paused in the opening: it goes on and still waits for the first scroll */ else if (E.paused || route.held) forward(); else play(false); } if (act === 'follow') { if (E.follow >= 0) leave(); else follow(anyDrone(), e.detail === 0 ? e.target.closest('[data-act]') : null); } if (act === 'leave') leave(); });
+document.addEventListener('click', (e) => { const act = e.target.closest('[data-act]')?.dataset.act; if (!act || !E) return; if (act === 'pause') { if (E.paused && route.waiting && !posed && opening()) play(true); /* paused in the opening: it goes on and still waits for the first scroll */ else if (E.paused || route.held) forward(); else play(false); } if (act === 'start') forward(); if (act === 'leave') leave(); });
 
 // --- start
 let uiRaf = 0, uiBefore = 0, signsReady = false;

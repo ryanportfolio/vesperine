@@ -80,7 +80,7 @@ export function word({ rest, kind }, n) {
 }
 
 export function createShow(n, flight, { figures, perms, delays, pads }) {
-  const { rows, cols, xyz: pad, hero } = pads, rest = REST, T = flight.T, arm = flight.arm;
+  const { rows, cols, xyz: pad, hero } = pads, rest = REST, T = flight.T, arm = flight.arm, firm = flight.firm;
   const PA = new Float32Array(n * 3), PB = new Float32Array(n * 3), GA = new Float32Array(n), GB = new Float32Array(n);
   const gain = new Float32Array(n), tone = new Float32Array(n * 3);       // what each light is asked to be
   const back = perms.field, rnd = new Float32Array(n), outAt = new Float32Array(n), room = new Float32Array(n); // room: the lamps right beside the amber one on the field burn lower, or it would drown in them
@@ -95,7 +95,7 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
    
     // film second f, eye position; writes flight.T, arm, gain, tone
     goals(f, eye) {
-      const t = S.idle, F = FILM, part = (a, b) => (f - F[a]) / (F[b] - F[a]);
+      const t = S.idle, F = FILM, part = (a, b) => (f - F[a]) / (F[b] - F[a]); firm.fill(0);
       if (f < F.home) { S.name = 'name'; still('name', t, 0, eye); }
       else if (f < F.one) { S.name = 'home'; toField('name', t, 0, part('home', 'one'), eye, delays.home, 0.3, 0.2); touchDown(f - F.home); escort(f - F.home); }
       else if (f < F.lift) { S.name = 'one'; one(part('one', 'lift')); }
@@ -215,8 +215,8 @@ export function createShow(n, flight, { figures, perms, delays, pads }) {
   const FLANK = n < 3000 ? { way: [-0.03, -0.05, -1], side: 1.15, m: 10 } : { way: [-0.5, 0.1, -0.86], side: 2.1, m: 14 }; let flank = null;
   function escort(s) {
     if (flank === 0) return; if (!flank) { flank = 0; const far = new Float32Array(n), h = hero * 3; for (const [f, w] of [[0.1, 1], [33, 0.6]]) { S.goals(FILM.home + f, [0, 4, 4]); for (let i = 0, j = 0; i < n; i++, j += 3) far[i] = Math.max(far[i], w * Math.hypot(T[j] - T[h], T[j + 1] - T[h + 1], T[j + 2] - T[h + 2])); } far[hero] = 1e9; const near = Array.from({ length: n }, (_, i) => i).sort((a, b) => far[a] - far[b]).slice(0, FLANK.m); flank = Int32Array.from(near); S.goals(FILM.home + s, [0, 4, 4]); return; }
-    const k = smoother(s / 9) * (1 - smoother((s - 25) / 9)); if (k <= 0) return; const h = hero * 3, [x, y, z] = FLANK.way, l = Math.hypot(x, z), rx = -z / l, rz = x / l;
-    for (let q = 0; q < flank.length; q++) { const i = flank[q], j = i * 3, row = (q >> 1) + 1, d = 3.4 * row + 0.32 * row * row, side = (q & 1 ? 1 : -1) * (FLANK.side + 0.06 * d), up = 0.5 + 0.03 * d + 0.12 * Math.sin(S.idle * 0.9 + q * 1.7); T[j] += (T[h] + x * d + rx * side - T[j]) * k; T[j + 1] += (Math.max(rest + 1, T[h + 1] + y * d + up) - T[j + 1]) * k; T[j + 2] += (T[h + 2] + z * d + rz * side - T[j + 2]) * k; }
+    const k = smoother(s / 9) * (1 - smoother((s - 25) / 9)); if (k <= 0) return; firm[hero] = k; const h = hero * 3, [x, y, z] = FLANK.way, l = Math.hypot(x, z), rx = -z / l, rz = x / l;
+    for (let q = 0; q < flank.length; q++) { const i = flank[q], j = i * 3; firm[i] = k; const row = (q >> 1) + 1, d = 3.4 * row + 0.32 * row * row, side = (q & 1 ? 1 : -1) * (FLANK.side + 0.06 * d), up = 0.5 + 0.03 * d + 0.12 * Math.sin(S.idle * 0.9 + q * 1.7); T[j] += (T[h] + x * d + rx * side - T[j]) * k; T[j + 1] += (Math.max(rest + 1, T[h + 1] + y * d + up) - T[j + 1]) * k; T[j + 2] += (T[h + 2] + z * d + rz * side - T[j + 2]) * k; }
   }
   // The amber seed is carried farther than any other, and is the last to come back: not to its place in the globe but low over the water in front of it, where it will hang alone.
   function astray(s) {

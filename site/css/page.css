@@ -56,7 +56,7 @@ html[data-plays] #takeoff{height:calc((var(--live) - 1)*var(--step) + var(--vh))
 html:not([data-smooth-scroll]) .pin{position:sticky;top:0}
 .pin>*{opacity:var(--in,1)}.pin.out{pointer-events:none}.pin.out .btn{visibility:hidden}
 .big{margin-left:auto;display:flex;align-items:baseline;gap:clamp(8px,.9vw,18px);font:400 var(--b)/1 B612,sans-serif;color:var(--ink);white-space:nowrap}
-html:not([data-live]) :is(.big,.hero .btn){visibility:hidden} /* no reading and no drone to follow before there is one */
+html:not([data-live]) :is(.big,.hero .btn){visibility:hidden} /* no reading and no show to start before there is one */
 .big b{font:200 var(--xl)/.74 "Mona Sans","Wide fallback",sans-serif;font-stretch:125%;letter-spacing:-.05em;font-variant-numeric:tabular-nums}
 .big>span:not(.sr){font-size:1.55em}
 .hero .btn{margin-left:auto}
