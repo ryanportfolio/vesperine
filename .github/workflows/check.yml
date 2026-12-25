@@ -1,0 +1,35 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the leak check reads the whole history
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: No private data in the files or the history
+        run: node tools/scan.mjs --history
+      - name: Every script parses
+        run: git ls-files -z '*.js' '*.mjs' | xargs -0 -n1 node --check
+      - name: README and its pictures are up to date
+        run: node scripts/readme/build.mjs --check
+      - name: About panel file is well formed
+        run: node scripts/readme/meta.mjs --lint
+      - name: About panel on GitHub matches the file
+        if: github.event_name == 'push'
+        run: node scripts/readme/meta.mjs --check
+        env:
+          GH_TOKEN: ${{ github.token }}

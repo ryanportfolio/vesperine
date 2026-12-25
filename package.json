@@ -1,0 +1,14 @@
+{
+  "name": "vesperine",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A drone light show in raw WebGL2. No dependencies, no build step.",
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "bake": "node tools/bake.mjs",
+    "readme": "node scripts/readme/build.mjs",
+    "check": "node tools/scan.mjs --history && node scripts/readme/build.mjs --check && node scripts/readme/meta.mjs --lint"
+  }
+}

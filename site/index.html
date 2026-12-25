@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vesperine · Drone light shows</title>
+<meta name="description" content="Drone light shows flown over dark water. Pick one drone and follow it from takeoff to landing. Vesperine is a fictional company, made as a prototype.">
+<meta name="theme-color" content="#050a14">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/b612.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/smooth-scroll.css">
+<link rel="stylesheet" href="css/page.css">
+<link rel="modulepreload" href="js/smooth-scroll.mjs">
+<link rel="modulepreload" href="js/mount-page.mjs">
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/show.js">
+<link rel="modulepreload" href="js/opening.js">
+<link rel="modulepreload" href="js/route.js">
+<link rel="modulepreload" href="js/camera.js">
+<link rel="modulepreload" href="js/layout.js">
+<link rel="modulepreload" href="js/render.js">
+<link rel="modulepreload" href="js/world.js">
+<link rel="modulepreload" href="js/parts/signs.js">
+<link rel="modulepreload" href="js/parts/match.js">
+<link rel="modulepreload" href="js/parts/gl.js">
+<link rel="modulepreload" href="js/parts/kit.js">
+<link rel="modulepreload" href="js/parts/air.js">
+<link rel="modulepreload" href="js/parts/night.js">
+<link rel="modulepreload" href="js/parts/city.js">
+<link rel="modulepreload" href="js/parts/ground.js">
+<link rel="modulepreload" href="js/parts/drone.js">
+<link rel="modulepreload" href="js/parts/mesh.js">
+<script type="module" src="js/scroll.js" blocking="render"></script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#one">Skip to the first section</a>
+<canvas id="sky" role="img" aria-label="Lit drones flying over dark water, with a city on the far shore"></canvas>
+
+<noscript><style>[data-act],.ride,.calls,.big{display:none!important}.mark::before{display:none}.pin{position:relative!important}</style><picture><source media="(max-aspect-ratio:9/10)" srcset="img/still-tall.webp"><img class="still-pic" src="img/still.webp" alt=""></picture></noscript>
+
+<header class="top">
+  <a class="mark" href="#start">Vesperine</a>
+  <nav aria-label="Sections">
+    <a href="#one"><span>One drone</span></a>
+    <a href="#takeoff"><span>Takeoff</span></a>
+    <a href="#formations"><span>Formations</span></a>
+    <a href="#wind"><span>Wind</span></a>
+    <a href="#landing"><span>Landing</span></a>
+  </nav>
+  <button type="button" class="pause" data-act="pause" aria-label="Pause the show"><i></i></button>
+</header>
+
+<main id="start">
+  <section class="scene hero" data-scene="hero" style="--len:1.25" aria-label="Introduction">
+    <div class="pin">
+      <h1 class="sr">Vesperine, drone light shows</h1>
+      <button type="button" class="btn" data-lights data-act="follow" data-shade=".3"><span>Follow a drone</span></button>
+    </div>
+  </section>
+
+  <section class="scene" id="one" data-scene="one" style="--len:1.5" aria-labelledby="h-one">
+    <div class="pin"><h2 id="h-one" class="sr">One drone</h2></div>
+  </section>
+
+  <section class="scene" id="takeoff" data-scene="takeoff" style="--len:2.1" aria-labelledby="h-takeoff">
+    <div class="pin"><h2 id="h-takeoff" class="sr">Takeoff</h2><p class="big" data-shade="1"><b data-r="air">0</b><span class="sr">airborne</span></p></div>
+  </section>
+
+  <section class="scene" id="formations" data-scene="geese" style="--len:1.75" aria-labelledby="h-form">
+    <div class="pin"><h2 id="h-form" class="sr">Formations</h2></div>
+  </section>
+  <section class="scene" data-scene="whale" style="--len:4.5" aria-label="A whale rises out of the water, drawn by the drones">
+    <div class="pin"></div>
+  </section>
+
+  <section class="scene" id="wind" data-scene="wind" style="--len:2.75" aria-labelledby="h-wind">
+    <div class="pin"><h2 id="h-wind" class="sr">Wind</h2><p class="big" data-shade=".42"><b data-r="wind">0.0</b><span>m/s</span></p></div>
+  </section>
+
+  <section class="scene" id="landing" data-scene="landing" style="--len:2.7" aria-labelledby="h-land">
+    <div class="pin"><h2 id="h-land" class="sr">Landing</h2><p class="big" data-shade=".4"><b data-r="lit">0</b><span class="sr">still lit</span></p></div>
+  </section>
+</main>
+
+<footer class="end" data-scene="end">
+  <p class="fine" data-shade=".3">Vesperine is a fictional company</p>
+  <a class="btn" data-lights data-shade=".3" href="#start"><span>Back to the start</span></a>
+</footer>
+
+<div class="calls" aria-hidden="true"><svg><path data-lead/></svg><b data-r="height1">0.00 m</b></div>
+<i class="ring" data-ring hidden></i>
+<aside class="ride" data-ride hidden aria-label="Following one drone">
+  <h2 data-t="ridename">Drone 1</h2>
+  <dl><div><dt class="sr">Height</dt><dd data-t="rh">0 m</dd></div><div><dt class="sr">Speed</dt><dd data-t="rs">0 m/s</dd></div></dl>
+  <button type="button" class="x" data-act="leave" aria-label="Stop following"><i></i></button>
+</aside>
+<p class="note" data-note hidden></p>
+<div class="sr" aria-live="polite" data-say></div>
+</body>
+</html>

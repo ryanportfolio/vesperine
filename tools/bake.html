@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Bake</title>
+<!-- Opened by tools/bake.mjs. It works in a page because a canvas is what turns the font into a picture. -->
+<style>@font-face{font-family:Mona;src:url(../site/fonts/mona-sans.woff2);font-weight:200 900;font-stretch:75% 125%}</style>
+<script type="module">
+import { buildText } from './letters.js';
+import { assign, stagger, flightPlan } from '../site/js/parts/match.js';
+import { fieldGrid, wordCount, ring, sheet, SPAN } from '../site/js/show.js';
+import { build as buildGeese } from '../site/js/parts/geese.js';
+import { build as buildWhale } from '../site/js/parts/whale.js';
+import { build as buildSeedhead } from '../site/js/parts/seedhead.js';
+
+const DEPTH = -300; // the figures stand this far out over the water; positions are stored relative to it
+const EYE = [0, 3, 10]; // where the visitor stands on the bank
+
+// Returns the bytes of show-<n>.bin as base64, and a log. The layout is the one unpack() in site/js/show.js reads:
+//   Int16  n * 3   places in the word: x, y, z in centimetres
+//   Int16  n * 5   for the name, geese, whale, seedhead and field: which slot of the figure each drone flies to
+//   Uint8  n       what each place in the word is: 0 outline, 1 hairline, 2 fill, 3 ring
+//   Uint8  n * 5   for the way home, geese, whale, seedhead and field: when each drone leaves, 0 to 255
+window.bake = async (n, { text, weight, stretch, width, center, tracking, thin }) => {
+  await document.fonts.load('400 40px Mona');
+  const log = [], own = Int32Array.from({ length: n }, (_, i) => i);
+
+  // The parked field, and the same field as a rising slope once it is in the air.
+  const field = fieldGrid(n), pad = new Float32Array(n * 3), slope = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const x = field.xyz[i * 3], z = field.xyz[i * 3 + 2];
+    pad.set([x, 1.24, z], i * 3);
+    slope.set([x, sheet((i / field.cols) | 0), z - 7], i * 3);
+  }
+
+  // Two machines in three fly the word, the others the ring around it.
+  const lettered = wordCount(n), letters = buildText(text, { font: 'Mona', weight, stretch, n: lettered, width, center, seed: 1, tracking, thin });
+  const word = new Float32Array(n * 3), kind = new Uint8Array(n).fill(3);
+  word.set(letters.rest); kind.set(letters.kind);
+  for (let i = lettered; i < n; i++) ring(i - lettered, n - lettered, 0, word, i * 3);
+  log.push(`word: ${JSON.stringify(letters.info)}`);
+
+  const geese = buildGeese(n, 1), whale = buildWhale(n, 1), seedhead = buildSeedhead(n, 1), gains = new Float32Array(n);
+  const at = (figure, u) => { const P = new Float32Array(n * 3); figure.pose(0, u, P, gains, EYE); return P; };
+  const pick = (P, map) => { const o = new Float32Array(n * 3); for (let i = 0; i < n; i++) o.set(P.subarray(map[i] * 3, map[i] * 3 + 3), i * 3); return o; };
+
+  // One flight from A to B: who goes where, and when each one leaves.
+  const leg = (name, A, B, spread, dir) => {
+    const map = assign(A, B, n), plan = flightPlan(A, B, map, spread), delay = stagger(A, B, map, { spread, f: plan.f, dir });
+    log.push(`${name}: ${plan.seconds.toFixed(1)} s, longest path ${plan.longest.toFixed(0)} m, ${delay.groups} groups`);
+    return { map, delay, f: plan.f };
+  };
+  // Each leg starts from where the leg before it left every drone, so the chain has to be worked out in order.
+  const toWord = leg('field to word', pad, word, 0.4);
+  const home = stagger(pick(word, toWord.map), pad, own, { spread: 0.4, f: toWord.f });
+  const toGeese = leg('slope to geese', slope, at(geese, SPAN.geese[0]), 0.45);
+  const toWhale = leg('geese to whale', pick(at(geese, SPAN.geese[1]), toGeese.map), at(whale, SPAN.whale[0]), 0.4, [-1, 0, 0]);
+  const toSeedhead = leg('whale to seedhead', pick(at(whale, SPAN.whale[1]), toWhale.map), at(seedhead, 0), 0.4);
+  const toField = leg('seedhead to field', pick(at(seedhead, 1), toSeedhead.map), pad, 0.4);
+
+  const wide = new Int16Array(n * 8), narrow = new Uint8Array(n * 6);
+  for (let i = 0; i < n * 3; i++) wide[i] = Math.round((word[i] - (i % 3 === 2 ? DEPTH : 0)) * 100);
+  [toWord, toGeese, toWhale, toSeedhead, toField].forEach((l, k) => wide.set(l.map, n * (3 + k)));
+  narrow.set(kind);
+  [home, toGeese.delay, toWhale.delay, toSeedhead.delay, toField.delay].forEach((d, k) => { for (let i = 0; i < n; i++) narrow[n * (1 + k) + i] = Math.round(d[i] * 255); });
+
+  const all = new Uint8Array(wide.byteLength + narrow.length);
+  all.set(new Uint8Array(wide.buffer)); all.set(narrow, wide.byteLength);
+  let s = ''; for (let i = 0; i < all.length; i += 8192) s += String.fromCharCode(...all.subarray(i, i + 8192));
+  return { data: btoa(s), log };
+};
+window.ready = true;
+</script>
