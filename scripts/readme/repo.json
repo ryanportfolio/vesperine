@@ -1,6 +1,6 @@
 {
   "repo": "ryanportfolio/vesperine",
-  "description": "A drone light show in raw WebGL2: 4,096 simulated machines, each with its own flight model. No dependencies, no build step. The company is fictional.",
+  "description": "Website animation for a fictional company that sells drone light shows. 4,096 simulated drones in raw WebGL2. No libraries, no build step.",
   "homepage": "https://fullbuild.ai/prototype/vesperine/",
   "topics": [
     "webgl2",

@@ -86,8 +86,9 @@ export function pacer() {
     last = now;
     if (gaps.length >= 12 && n % 12 === 0) {
       // Lower quartile tracks true display refresh even when ~50% of callbacks miss vsync under load.
-      tick.hz = 1000 / [...gaps].sort((a, b) => a - b)[gaps.length >> 2];
-      update();
+      // A browser that rounds its clock against fingerprinting gives gaps of nothing and of whole steps: there the mean counts.
+      const low = [...gaps].sort((a, b) => a - b)[gaps.length >> 2], gap = low >= 3 ? low : gaps.reduce((a, b) => a + b) / gaps.length;
+      if (gap > 0) { tick.hz = 1000 / gap; update(); }
     }
     return n++ % div === 0;
   };

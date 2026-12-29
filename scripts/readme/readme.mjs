@@ -15,7 +15,9 @@ ${pic('hero', 'Drones open as a flower of light, gather into a crescent moon and
 
 # Vesperine
 
-A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. It is raw WebGL2: about ${f.lines} lines of JavaScript, shaders included, and no libraries. The company is fictional.
+Website animation for a fictional company that sells drone light shows. It simulates 4,096 drones on a desktop and 1,792 on a phone.
+
+Raw WebGL2, about ${f.lines} lines of JavaScript with the shaders, no libraries.
 
 **[Watch it](https://fullbuild.ai/prototype/vesperine/)**
 
@@ -46,7 +48,7 @@ ${half('whale', 'A whale of white and blue lights rising out of dark water in fr
 
 ${pic('lean', 'One drone on a short flight, drawn every quarter of a second: it leans in, levels out and leans back to stop')}
 
-A drone pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
+Each drone has mass, a top speed and a tilt limit. It pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
 
 The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [\`opening.js\`](site/js/opening.js) and [\`pictures.js\`](site/js/pictures.js) set every position themselves.
 
