@@ -75,6 +75,7 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 | [\`site/js/parts\`](site/js/parts) | the figures, the drone, the city, the water, the sky |
 | [\`site/js/render.js\`](site/js/render.js) | lights, bloom, tone |
 | [\`tools/bake.mjs\`](tools/bake.mjs) | decides which drone flies to which place. After changing a figure, run it with \`--write\`; its first lines say what it needs |
+| [\`trailer\`](trailer) | a two-minute film drawn over the show, with its own player |
 | [\`scripts/readme\`](scripts/readme) | builds this page: \`npm run readme\` |
 
 ## Limits
@@ -95,5 +96,5 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 
 ## Licence
 
-${f.licence ? `[${f.licence}](LICENSE) for the code, the pictures and the music. The fonts keep their own licence.` : 'Not chosen yet.'}
+${f.licence ? `[${f.licence}](LICENSE) for the code, the pictures and the music. The fonts keep their own licence. The fullbuild.ai brand and its print effect in [\`trailer/brand\`](trailer/brand) are not included: all rights reserved.` : 'Not chosen yet.'}
 `;

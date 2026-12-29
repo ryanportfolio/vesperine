@@ -1,0 +1,8 @@
+The fullbuild.ai name, wordmark and house mark, and the print effect in press.js and plate.js,
+are Copyright (c) 2026 ryanportfolio. All rights reserved.
+
+They are here so that the trailer can be run as it was made. The MIT License of this repository
+does not cover them: please do not reuse them in your own work.
+
+The font roboto-serif-cond-600.woff2 is not part of this notice. It is under the SIL Open Font
+License, see roboto-serif-OFL.txt.
