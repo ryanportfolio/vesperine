@@ -73,7 +73,7 @@ export const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s 
 // Even frame pacing: matches native display refresh up to 150 Hz (60 -> 60, 100 -> 100, 120 -> 120, 144 -> 144, 240 -> 120).
 // Calling tick.setHalf(true) on >= 85 Hz panels halves the cadence cleanly (100 -> 50, 120 -> 60, 144 -> 72, 240 -> 60) before lowering resolution.
 export function pacer() {
-  let last = 0, n = 0, div = 1; const gaps = [];
+  let last = 0, n = 0, div = 1, lower = 0; const gaps = [];
   const update = () => {
     const hz = tick.hz, fullDiv = Math.max(1, Math.ceil(hz / 154));
     div = tick.half && hz >= 85 ? Math.max(2, Math.ceil(hz / 77)) : fullDiv;
@@ -88,7 +88,9 @@ export function pacer() {
       // Lower quartile tracks true display refresh even when ~50% of callbacks miss vsync under load.
       // A browser that rounds its clock against fingerprinting gives gaps of nothing and of whole steps: there the mean counts.
       const low = [...gaps].sort((a, b) => a - b)[gaps.length >> 2], gap = low >= 3 ? low : gaps.reduce((a, b) => a + b) / gaps.length;
-      if (gap > 0) { tick.hz = 1000 / gap; update(); }
+      // A slower reading has to last: under load every frame comes late, and the screen would pass for one of half the rate before the engine can answer.
+      lower = gap > 0 && 1000 / gap < tick.hz * 0.92 ? lower + 1 : 0;
+      if (gap > 0 && (!lower || lower > 4)) { tick.hz = 1000 / gap; lower = 0; update(); }
     }
     return n++ % div === 0;
   };
