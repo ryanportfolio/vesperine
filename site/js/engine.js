@@ -101,8 +101,10 @@ export async function createEngine({ canvas, n, mobile, perf, start = 0, prelude
     if (++seen < 90 || document.hidden || ms > 600) return;
     const size1 = E.gpuMs / STEPS[level][0] ** 2; mean += (ms - mean) * 0.1; heavy = Math.max(size1, heavy * 0.999); const next = level && size1 ? (heavy * STEPS[level - 1][0] ** 2) / budget : 0; // share of a frame the next size up would take
     slow = ms > budget * 1.2 ? slow + 1 : Math.max(0, slow - 0.5); quick = ms < budget * 1.06 ? quick + 1 : 0;
+    if (slow > 24 && !pace.half && pace.hz >= 85) { pace.setHalf(true); slow = quick = 0; seen = 60; if (time - rose < 12) wait = Math.min(120, wait * 2); blocked = time + wait; budget = Math.min(24, pace.aim * 1.03); return; }
     if (slow > 24 && level < STEPS.length - 1) { level += !size1 && mean > budget * 1.7 && level < STEPS.length - 2 ? 2 : 1; while (level < STEPS.length - 1 && size1 * STEPS[level][0] ** 2 > budget * 0.95) level++; slow = quick = 0; seen = 60; if (time - rose < 12) wait = Math.min(120, wait * 2); blocked = time + wait; size(); }
     else if (level > 0 && (next ? next < 0.8 && quick > (next < 0.55 ? 50 : 150) && (next < 0.55 || time > blocked) : quick > 250 && time > blocked)) { if (time - rose > 40) wait = 6; level--; quick = 0; seen = 60; rose = time; size(); }
+    else if (level === 0 && pace.half && time > blocked && quick > 180 && (!size1 || heavy < pace.full * 0.7)) { if (time - rose > 40) wait = 6; pace.setHalf(false); quick = 0; seen = 60; rose = time; budget = Math.max(9.5, pace.target * 1.04); }
   }
   const pace = pacer();
   function frame(now) {
@@ -110,7 +112,7 @@ export async function createEngine({ canvas, n, mobile, perf, start = 0, prelude
     if (!pace(now)) { raf = requestAnimationFrame(frame); return; }
     inFrame = true;
     try {
-      const ms = last ? now - last : 16.7, dt = Math.min(0.05, ms / 1000); last = now; gaps.push(ms); if (gaps.length > 40) gaps.shift(); if (gaps.length === 40 && E.frames % 40 === 0) { sorted.set(gaps); sorted.sort(); budget = Math.min(Math.max(24, pace.aim * 1.03), Math.max(16.7, sorted[8])); }
+      const ms = last ? now - last : 16.7, dt = Math.min(0.05, ms / 1000); last = now; gaps.push(ms); if (gaps.length > 40) gaps.shift(); if (gaps.length === 40 && E.frames % 40 === 0) { sorted.set(gaps); sorted.sort(); budget = !pace.half && pace.hz >= 85 ? Math.max(9.5, pace.target * 1.04) : Math.min(Math.max(24, pace.aim * 1.03), Math.max(pace.half && pace.aim ? pace.aim * 1.03 : 16.7, sorted[8])); }
       E.before?.(); if (held && E.shown && G && !G.complete && !sized) { raf = requestAnimationFrame(frame); return; } sized = false;
       if (paused && !dirty && !(E.followW && follow < 0) && !flow && !veil.phase && E.shown) return; // settled while paused: sleep until woken
       dirty = false; const t0 = performance.now(), ease = (flow = Math.min(1, Math.max(0, flow + (paused ? -dt : dt) / 0.4))), own = dt * ease * ease * (3 - 2 * ease); time += own;

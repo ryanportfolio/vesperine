@@ -9,7 +9,9 @@
 
 # Vesperine
 
-A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. The company is fictional.
+Website animation for a fictional company that sells drone light shows. It simulates 4,096 drones on a desktop and 1,792 on a phone.
+
+Raw WebGL2, about 4,500 lines of JavaScript with the shaders, no libraries.
 
 **[Watch it](https://fullbuild.ai/prototype/vesperine/)**
 
@@ -50,7 +52,7 @@ The amber drone is the same one all evening. The orange line is its height, in f
 <img alt="One drone on a short flight, drawn every quarter of a second: it leans in, levels out and leans back to stop" src="assets/lean-light.svg" width="100%">
 </picture>
 
-A drone pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
+Each drone has mass, a top speed and a tilt limit. It pushes along its own axis, so it leans before it moves and leans back to stop. Neighbours that come too close push it away, and a gust makes it drift. To make a gust, move the pointer fast across the sky.
 
 The flight model is [`site/js/flight.js`](site/js/flight.js). It runs in a worker, and it flew the drones in the two drawings above. In the opening, at the top of this page, [`opening.js`](site/js/opening.js) and [`pictures.js`](site/js/pictures.js) set every position themselves.
 
@@ -93,6 +95,7 @@ The flight model is [`site/js/flight.js`](site/js/flight.js). It runs in a worke
 
 - Type: [Mona Sans](https://github.com/github/mona-sans) and [B612](https://github.com/polarsys/b612), under the SIL Open Font License. The licence files are in [`site/fonts`](site/fonts).
 - The name is lettered in [Mea Culpa](https://github.com/googlefonts/mea-culpa) by Robert Leuschke, also under the SIL Open Font License. The page holds only the drones' places; the font itself is in [`tools/fonts`](tools/fonts), for the bake.
+- The fullbuild.ai wordmark in the trailer is set in [Roboto Serif](https://github.com/googlefonts/RobotoSerif), under the SIL Open Font License. Its licence file is in [`trailer/brand`](trailer/brand).
 - Music: "Awaking | Rising", composed for this page with GPT Astra and played with [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) by Versilian Studios and Sam Gossner, CC0.
 - Hammersley points: [Holger Dammertz](https://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html), CC BY 3.0.
 - Tone curve: [Krzysztof Narkowicz](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/). Random numbers: [mulberry32](https://gist.github.com/tommyettinger/46a874533244883189143505d203312c) by Tommy Ettinger.
