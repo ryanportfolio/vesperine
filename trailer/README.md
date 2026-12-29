@@ -1,6 +1,6 @@
 # The trailer
 
-Two minutes and four seconds, 3840 x 2160, 60 frames a second. It runs the page's own show frame by frame and draws into it: the geese, the whale and its splash, the seed head, the launch floor, pieces of the city and the harbour. The drones' lights stay as they are on the page.
+Two minutes and four seconds, 3840 x 2160, 60 frames a second. It runs the page's own show frame by frame and draws into it: the geese, the whale and its splash, the seed head, the launch floor, pieces of the city and the harbour. The drones and their light come from the page's own engine. Only two things are changed in them: the drones that are not part of the name burn lower while it stands, and a ring of lamps lights up on the film's cue at the end.
 
 ## Watch it
 

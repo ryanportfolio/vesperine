@@ -5,14 +5,15 @@ import { SHOTS, TOTAL, FPS, W0, LEAD, BORN, LEAVE, linger, pace, look, closing, 
 export { SHOTS, TOTAL, FPS };
 const TICK = 1 / 60;
 export async function createFilm(canvas, W) {
-  const H = (W * 9) / 16, glc = Object.assign(document.createElement('canvas'), { width: W, height: H }), gl = glc.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  const H = Math.round((W * 9) / 16), glc = Object.assign(document.createElement('canvas'), { width: W, height: H }), gl = glc.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   canvas.width = W; canvas.height = H; const c = canvas.getContext('2d', { alpha: false }), z = W / W0;
   document.fonts.add(await new FontFace('Mona Sans', `url(${new URL('/site/fonts/mona-sans.woff2', location)})`, { weight: '200 900', stretch: '75% 125%' }).load());
   const S = await createSite(gl, { w: W, h: H }), ink = await createInk(gl, S, { w: W, h: H }), P = (i) => S.project(i, []); let tick = -1, drawn = -1; // drawn: the film frame on the canvas. A faster screen asks for it more than once; drawing it again would start from lamps that have already been moved
  
   const draw = {}; for (const name of ['brand', 'shore', 'city', 'water', 'floor', 'opening', 'geese', 'whale', 'splash', 'clock']) draw[name] = await (await import(`./${name}.js`)).create(gl, { w: W, h: H, site: S, noise: ink.noise });
   const before = (f) => { let a = f; for (let i = 0; i < 4; i++) a = f - (12 / 60) * tempoAt(a); return Math.max(0, a); }; // where the twelve steps of the run-up begin
-  async function stand(n) { drawn = -1; follow(null); S.take(await S.ready(n < LEAVE * 60 ? { born: BORN } : { film: before(filmAt(n / 60)), pre: 12 })); tick = n < LEAVE * 60 ? 0 : n; }
+  const early = (n) => n < (LEAVE + 4) * 60; // the first seconds after the swarm is let go are flown from the start too: there it still gathers speed
+  async function stand(n) { drawn = -1; follow(null); S.take(await S.ready(early(n) ? { born: BORN } : { film: before(filmAt(n / 60)), pre: 12 })); tick = early(n) ? 0 : n; }
   draw.brand({ s: 5, mode: 'close', dot: [0, 0], to: null }); c.setTransform(z, 0, 0, z, 0, 0); c.drawImage(glc, 0, 0, W0, (W0 * 9) / 16); overlay(c, TOTAL - 1); c.getImageData(0, 0, 1, 1); // the closing lettering once, unseen, so that it is ready when it comes
   const film = {
     S, ink, total: TOTAL, shots: SHOTS,
