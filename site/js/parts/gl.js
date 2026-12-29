@@ -70,14 +70,28 @@ export const m4 = {
 // mulberry32: every module seeds its own so builds are repeatable
 export const rng = (s) => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
-// Even frame pacing, never above 60 fps: 60 -> 60, 100 -> 50, 120 -> 60, 144 -> 48.
+// Even frame pacing: matches native display refresh up to 150 Hz (60 -> 60, 100 -> 100, 120 -> 120, 144 -> 144, 240 -> 120).
+// Calling tick.setHalf(true) on >= 85 Hz panels halves the cadence cleanly (100 -> 50, 120 -> 60, 144 -> 72, 240 -> 60) before lowering resolution.
 export function pacer() {
   let last = 0, n = 0, div = 1; const gaps = [];
+  const update = () => {
+    const hz = tick.hz, fullDiv = Math.max(1, Math.ceil(hz / 154));
+    div = tick.half && hz >= 85 ? Math.max(2, Math.ceil(hz / 77)) : fullDiv;
+    tick.aim = div > 1 ? (div * 1000) / hz : 0;
+    tick.full = (fullDiv * 1000) / hz;
+    tick.target = div > 1 ? Math.min(24, (div * 1000) / hz) : hz >= 55 ? 1000 / hz : 16.7;
+  };
   const tick = (now) => {
     if (last) { gaps.push(now - last); if (gaps.length > 24) gaps.shift(); }
     last = now;
-    if (gaps.length >= 12 && n % 12 === 0) { const hz = 1000 / [...gaps].sort((a, b) => a - b)[gaps.length >> 1]; div = Math.max(1, Math.ceil(hz / 61.5)); tick.aim = div > 1 ? (div * 1000) / hz : 0; }
+    if (gaps.length >= 12 && n % 12 === 0) {
+      // Lower quartile tracks true display refresh even when ~50% of callbacks miss vsync under load.
+      tick.hz = 1000 / [...gaps].sort((a, b) => a - b)[gaps.length >> 2];
+      update();
+    }
     return n++ % div === 0;
   };
-  tick.aim = 0; return tick; // aim: milliseconds from one drawn picture to the next where display frames are left out, 27 at 75 Hz
+  tick.aim = 0; tick.hz = 60; tick.full = 16.7; tick.target = 16.7; tick.half = false;
+  tick.setHalf = (on) => { tick.half = !!on; update(); };
+  return tick; // aim: milliseconds between drawn frames when display frames are skipped, 0 at native rate
 }

@@ -15,7 +15,7 @@ ${pic('hero', 'Drones open as a flower of light, gather into a crescent moon and
 
 # Vesperine
 
-A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. The company is fictional.
+A drone light show in the browser: 4,096 drones on a desktop, 1,792 on a phone. Each one has mass, a top speed and a tilt limit, and has to fly to its place. It is raw WebGL2: about ${f.lines} lines of JavaScript, shaders included, and no libraries. The company is fictional.
 
 **[Watch it](https://fullbuild.ai/prototype/vesperine/)**
 
@@ -89,6 +89,7 @@ The flight model is [\`site/js/flight.js\`](site/js/flight.js). It runs in a wor
 
 - Type: [Mona Sans](https://github.com/github/mona-sans) and [B612](https://github.com/polarsys/b612), under the SIL Open Font License. The licence files are in [\`site/fonts\`](site/fonts).
 - The name is lettered in [Mea Culpa](https://github.com/googlefonts/mea-culpa) by Robert Leuschke, also under the SIL Open Font License. The page holds only the drones' places; the font itself is in [\`tools/fonts\`](tools/fonts), for the bake.
+- The fullbuild.ai wordmark in the trailer is set in [Roboto Serif](https://github.com/googlefonts/RobotoSerif), under the SIL Open Font License. Its licence file is in [\`trailer/brand\`](trailer/brand).
 - Music: "Awaking | Rising", composed for this page with GPT Astra and played with [VSCO 2 Community Edition](https://versilian-studios.com/vsco-community/) by Versilian Studios and Sam Gossner, CC0.
 - Hammersley points: [Holger Dammertz](https://holger.dammertz.org/stuff/notes_HammersleyOnHemisphere.html), CC BY 3.0.
 - Tone curve: [Krzysztof Narkowicz](https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/). Random numbers: [mulberry32](https://gist.github.com/tommyettinger/46a874533244883189143505d203312c) by Tommy Ettinger.
