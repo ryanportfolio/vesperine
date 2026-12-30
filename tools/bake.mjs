@@ -69,7 +69,7 @@ async function planAgain() { // no font, so no browser
 async function bakeAll() {
   const shared = join(homedir(), '.claude/scripts/shared-browser/shared-browser.mjs');
   let chromium;
-  try { ({ chromium } = await import(existsSync(shared) ? pathToFileURL(shared).href : 'playwright-core')); } catch { console.error('playwright-core is missing. Run: npm i --no-save playwright-core@latest'); process.exit(1); }
+  try { ({ chromium } = await import(existsSync(shared) ? pathToFileURL(shared).href : 'playwright-core').catch(() => import('playwright-core'))); } catch { console.error('playwright-core is missing. Run: npm i --no-save playwright-core@latest'); process.exit(1); }
 
   const { server, url } = await serve(root, Number(process.env.PORT || 0)); // 0: any free port
   let browser;
