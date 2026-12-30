@@ -1,7 +1,8 @@
 // Works out site/data/show-4096.bin and show-1792.bin: where every drone stands in the word, which drone flies to
 // which place in each figure, and when it leaves. Run it again after a change to a figure, the field or the word.
 //
-//   npm i --no-save playwright-core@latest     once; it drives the Chrome that is already installed
+//   npm i --no-save playwright-core@latest     once; it drives the Chrome that is already installed. Not needed on a PC with the
+//                                              shared test Chrome (~/.claude/scripts/shared-browser), which it uses when it is there
 //   node tools/bake.mjs                        writes to .tmp/bake/ and compares with site/data/
 //   node tools/bake.mjs --write                writes to site/data/ too
 //   node tools/bake.mjs '{"text":"Good night"}'   other settings for both shows, see WORD below
@@ -16,8 +17,10 @@
 // and everything from the geese on is the same. All loose places are others (1393 in the large show, 609 in the small one,
 // up to 87 m from the nearest old one), every drone has another place in the word, and nearly all leave it at another time.
 // With the ring() of before, the bake gives the same bytes. --replan gives the same bytes as it is.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { wordCount } from '../site/js/show.js';
 import { serve } from './serve.mjs';
 
@@ -64,8 +67,9 @@ async function planAgain() { // no font, so no browser
 }
 
 async function bakeAll() {
+  const shared = join(homedir(), '.claude/scripts/shared-browser/shared-browser.mjs');
   let chromium;
-  try { ({ chromium } = await import('playwright-core')); } catch { console.error('playwright-core is missing. Run: npm i --no-save playwright-core@latest'); process.exit(1); }
+  try { ({ chromium } = await import(existsSync(shared) ? pathToFileURL(shared).href : 'playwright-core')); } catch { console.error('playwright-core is missing. Run: npm i --no-save playwright-core@latest'); process.exit(1); }
 
   const { server, url } = await serve(root, Number(process.env.PORT || 0)); // 0: any free port
   let browser;
